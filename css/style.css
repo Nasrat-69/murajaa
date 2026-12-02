@@ -782,20 +782,44 @@ body.call-on .main { padding-bottom: 340px; }
 .wsyn { display: flex; flex-wrap: wrap; gap: 2px 12px; justify-content: flex-end; color: var(--muted); }
 .wsyn .ar { font-size: 1rem; }
 
-/* fiche PDF des mots ratés (window.print → Enregistrer en PDF) */
+/* fiche PDF colorée des mots ratés (html2pdf → fichier .pdf ; impression en secours hors ligne) */
 #printArea { display: none; }
+.pdfsheet { width: 730px; box-sizing: border-box; padding: 0; background: #fff; color: #1f2937; font: 12px/1.35 'Plus Jakarta Sans', system-ui, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pdfsheet .aw { display: inline-flex; flex-direction: row-reverse; flex-wrap: wrap; justify-content: flex-start; gap: 0 .3em; direction: ltr; font-family: 'Amiri', 'Traditional Arabic', serif; font-size: 19px; line-height: 1.7; }
+.pdfsheet .aw > span { direction: rtl; unicode-bidi: isolate; }
+.pdfsheet .aw .sep { opacity: .55; }
+.pdfsheet .ps-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; padding: 16px 20px; border-radius: 14px; color: #fff; background: linear-gradient(120deg, #0f766e, #4f46e5); margin-bottom: 14px; }
+.pdfsheet .ps-ar .aw { font-size: 24px; line-height: 1.4; }
+.pdfsheet h1 { margin: 0; font-size: 22px; font-weight: 800; }
+.pdfsheet .ps-top p { margin: 2px 0 0; opacity: .9; }
+.pdfsheet .ps-leg { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; max-width: 260px; }
+.pdfsheet .ps-leg i { font-style: normal; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 99px; background: #fff; }
+.pdfsheet .k-f { color: #1d4ed8; } .pdfsheet .k-s { color: #15803d; } .pdfsheet .k-a { color: #b91c1c; } .pdfsheet .k-p { color: #7e22ce; } .pdfsheet .k-e { color: #c2410c; }
+.pdfsheet .ps-sec { margin: 0 0 14px; border-radius: 12px; overflow: hidden; border: 1.5px solid var(--sc); }
+.pdfsheet .t0 { --sc: #0d9488; --sl: #ccfbf1; } .pdfsheet .t1 { --sc: #4f46e5; --sl: #e0e7ff; } .pdfsheet .t2 { --sc: #db2777; --sl: #fce7f3; } .pdfsheet .t3 { --sc: #d97706; --sl: #fef3c7; }
+.pdfsheet .ps-h { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: var(--sc); color: #fff; font-weight: 800; font-size: 13px; }
+.pdfsheet .ps-h .aw { font-size: 18px; line-height: 1.5; }
+.pdfsheet .ps-h em { margin-inline-start: auto; font-style: normal; background: #fff; color: var(--sc); border-radius: 99px; padding: 1px 9px; }
+.pdfsheet table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.pdfsheet th { font-size: 11px; font-weight: 700; padding: 3px 6px; background: var(--sl); color: #111827; }
+.pdfsheet td { padding: 4px 6px; border-top: 1px solid #e5e7eb; vertical-align: middle; }
+.pdfsheet tr { break-inside: avoid; page-break-inside: avoid; }
+.pdfsheet tbody tr:nth-child(even) td { background: #f9fafb; }
+.pdfsheet .c-w, .pdfsheet .c-f, .pdfsheet .c-s, .pdfsheet .c-a, .pdfsheet .c-p { text-align: right; }
+.pdfsheet th.c-w { width: 15%; } .pdfsheet th.c-f { width: 25%; } .pdfsheet th.c-s, .pdfsheet th.c-a { width: 14%; } .pdfsheet th.c-p { width: 11%; } .pdfsheet th.c-m { width: 16%; } .pdfsheet th.c-e { width: 5%; text-align: center; }
+.pdfsheet td.c-w .aw { font-size: 22px; font-weight: 700; color: #111827; }
+.pdfsheet td.c-f .aw { color: #1d4ed8; } .pdfsheet td.c-s .aw { color: #15803d; } .pdfsheet td.c-a .aw { color: #b91c1c; } .pdfsheet td.c-p .aw { color: #7e22ce; }
+.pdfsheet th .aw { font-size: 14px; line-height: 1.4; }
+.pdfsheet td.c-m { color: #374151; font-weight: 600; }
+.pdfsheet .nil { color: #d1d5db; }
+.pdfsheet td.c-e { text-align: center; }
+.pdfsheet td.c-e b { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 99px; color: #fff; font-size: 11px; }
+.pdfsheet .h1 { background: #fb923c; } .pdfsheet .h2 { background: #ea580c; } .pdfsheet .h3 { background: #b91c1c; }
+.pdfsheet .ps-foot { text-align: center; color: #9ca3af; font-size: 10px; margin-top: 6px; }
 @media print {
-  @page { margin: 12mm; }
+  @page { margin: 10mm; }
   body.printing > *:not(#printArea) { display: none !important; }
-  body.printing { background: #fff !important; color: #000 !important; }
-  body.printing #printArea { display: block; font: 11pt/1.35 system-ui, sans-serif; color: #000; }
-  #printArea h1 { font-size: 16pt; margin: 0 0 2px; }
-  #printArea > p { margin: 0 0 10px; color: #555; }
-  #printArea h2 { font-size: 12pt; margin: 14px 0 4px; break-after: avoid; }
-  #printArea table { width: 100%; border-collapse: collapse; }
-  #printArea th, #printArea td { border: 1px solid #bbb; padding: 3px 6px; vertical-align: middle; text-align: start; }
-  #printArea th { background: #eee; font-size: 9pt; }
-  #printArea tr { break-inside: avoid; }
-  #printArea td.pa { font-family: 'Amiri', 'Scheherazade New', 'Traditional Arabic', serif; font-size: 15pt; line-height: 1.9; text-align: right; direction: rtl; }
-  #printArea td.perr { text-align: center; font-weight: 700; }
+  body.printing { background: #fff !important; }
+  body.printing #printArea { display: block; }
+  body.printing .pdfsheet { width: auto; }
 }

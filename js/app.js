@@ -1481,28 +1481,55 @@
           <div class="wlist">${g.items.map(it => `<div class="witem">${ar(Engine.head(it), 'md')}<span class="muted small">${esc(it.fr || '')}</span><button class="icon sm" data-a="weakDone" data-id="${esc(it.id)}" data-tip="Je le sais maintenant : retirer de la liste" aria-label="Retirer">${ico('check')}</button></div>`).join('')}</div></section>`).join('')}`).join('')}`;
   };
   const weakOf = lid => (lid ? weakByLesson().filter(g => g.l.id === lid) : weakByLesson()).flatMap(g => g.items);
-  // fiche imprimable (Enregistrer en PDF) de tous les mots ratés, les plus ratés en premier
-  function weakPdf(lid) {
-    const groups = lid ? weakByLesson().filter(g => g.l.id === lid) : weakByLesson();
-    if (!groups.length) { toast('Aucun mot à revoir'); return; }
-    const cell = v => (v ? `<span lang="ar" dir="rtl">${esc(v)}</span>` : '');
+  // fiche PDF colorée de tous les mots ratés (les plus ratés en premier), téléchargée directement
+  const loadScript = src => new Promise((ok, ko) => { const x = document.createElement('script'); x.src = src; x.onload = ok; x.onerror = ko; document.head.appendChild(x); });
+  function weakSheet(groups) {
+    // chaque mot arabe dans sa propre case : le rendu en image perd sinon les espaces et l'ordre droite → gauche
+    const aw = v => `<span class="aw" lang="ar">${String(v).trim().split(/\s+/).map(t => `<span class="${/^[\/·=≠]$/.test(t) ? 'sep' : ''}">${esc(t)}</span>`).join('')}</span>`;
+    const cell = v => (v ? aw(v) : '<span class="nil">—</span>');
     const prepOf = it => (it.prep || '').split(' / ').map(x => x.split(' = ')[0]).filter(Boolean).join(' / ');
+    const total = groups.reduce((a, g) => a + g.items.length, 0);
     const row = it => {
       const r = S().items[it.id] || { err: 0 };
       const forms = it.t === 'verb' ? [it.mud, it.amr, it.masdar].filter(Boolean).join(' · ') : (it.pl || '');
-      return `<tr><td class="pa">${cell(Engine.head(it))}</td><td class="pa">${cell(forms)}</td><td class="pa">${cell(it.syn)}</td><td class="pa">${cell(it.ant)}</td><td class="pa">${cell(prepOf(it))}</td><td>${esc(it.fr || '')}</td><td class="perr">${r.err}</td></tr>`;
+      const hot = r.err >= 3 ? 'h3' : r.err === 2 ? 'h2' : 'h1';
+      return `<tr><td class="c-w">${cell(Engine.head(it))}</td><td class="c-f">${cell(forms)}</td><td class="c-s">${cell(it.syn)}</td><td class="c-a">${cell(it.ant)}</td><td class="c-p">${cell(prepOf(it))}</td><td class="c-m">${esc(it.fr || '')}</td><td class="c-e"><b class="${hot}">${r.err}</b></td></tr>`;
     };
-    const total = groups.reduce((a, g) => a + g.items.length, 0);
-    let el = document.getElementById('printArea');
-    if (!el) { el = document.createElement('div'); el.id = 'printArea'; document.body.appendChild(el); }
-    el.innerHTML = `<h1>Mes erreurs habituelles · ${total} mot${total > 1 ? 's' : ''}</h1><p>${new Date().toLocaleDateString()} · les mots les plus ratés en premier</p>
-      ${groups.map(g => `<h2>${esc(g.d.subtitle || '')} · ${esc(g.l.title)} <span lang="ar" dir="rtl">${esc(g.l.titleAr || '')}</span></h2>
-        <table><thead><tr><th>الكَلِمَة</th><th>الجَمْع / التَّصْرِيف</th><th>= مُرَادِف</th><th>≠ مُضَادّ</th><th>حَرْف</th><th>Sens</th><th>✗</th></tr></thead>
-        <tbody>${g.items.slice().sort((a, b) => Engine.weakScore(b) - Engine.weakScore(a)).map(row).join('')}</tbody></table>`).join('')}`;
-    document.body.classList.add('printing');
-    const off = () => { document.body.classList.remove('printing'); window.removeEventListener('afterprint', off); };
-    window.addEventListener('afterprint', off);
-    setTimeout(() => window.print(), 50);
+    return `<div class="ps-top"><div><div class="ps-ar">${aw('أَخْطَائِي المُتَكَرِّرَة')}</div><h1>Mes erreurs habituelles</h1>
+        <p>${total} mot${total > 1 ? 's' : ''} à revoir · ${new Date().toLocaleDateString()} · les plus ratés en premier</p></div>
+        <div class="ps-leg"><i class="k-f">Pluriel / formes</i><i class="k-s">= Synonyme</i><i class="k-a">≠ Contraire</i><i class="k-p">Préposition</i><i class="k-e">✗ Erreurs</i></div></div>
+      ${groups.map((g, n) => `<section class="ps-sec t${n % 4}"><div class="ps-h"><span>${esc(g.d.subtitle || '')} · ${esc(g.l.title)}</span>${g.l.titleAr ? aw(g.l.titleAr) : ''}<em>${g.items.length}</em></div>
+        <table><thead><tr><th class="c-w">${aw('الكَلِمَة')}</th><th class="c-f">${aw('الجَمْع / التَّصْرِيف')}</th><th class="c-s">${aw('= مُرَادِف')}</th><th class="c-a">${aw('≠ مُضَادّ')}</th><th class="c-p">${aw('حَرْف')}</th><th class="c-m">Sens</th><th class="c-e">✗</th></tr></thead>
+        <tbody>${g.items.slice().sort((a, b) => Engine.weakScore(b) - Engine.weakScore(a)).map(row).join('')}</tbody></table></section>`).join('')}
+      <div class="ps-foot">Murājaʿa · révise ces mots dans l’onglet « À revoir »</div>`;
+  }
+  async function weakPdf(lid, btn) {
+    const groups = lid ? weakByLesson().filter(g => g.l.id === lid) : weakByLesson();
+    if (!groups.length) { toast('Aucun mot à revoir'); return; }
+    const sheet = document.createElement('div'); sheet.className = 'pdfsheet'; sheet.innerHTML = weakSheet(groups);
+    const name = 'mes-erreurs-' + new Date().toISOString().slice(0, 10) + '.pdf';
+    if (btn) btn.disabled = true;
+    toast('Préparation du PDF…');
+    try {
+      if (!window.html2pdf) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js');
+      if (document.fonts && document.fonts.ready) await document.fonts.ready;
+      await window.html2pdf().set({
+        margin: [8, 8, 10, 8], filename: name, image: { type: 'jpeg', quality: 0.96 },
+        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', windowWidth: 760 },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }, pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.ps-h'] }
+      }).from(sheet).save();
+      toast('PDF téléchargé');
+    } catch (e) {
+      // hors ligne : on retombe sur l'impression (choisir « Enregistrer au format PDF »)
+      let el = document.getElementById('printArea');
+      if (!el) { el = document.createElement('div'); el.id = 'printArea'; document.body.appendChild(el); }
+      el.innerHTML = ''; el.appendChild(sheet);
+      document.body.classList.add('printing');
+      const off = () => { document.body.classList.remove('printing'); window.removeEventListener('afterprint', off); };
+      window.addEventListener('afterprint', off);
+      toast('Hors ligne : choisis « Enregistrer au format PDF » comme imprimante');
+      setTimeout(() => window.print(), 300);
+    } finally { if (btn) btn.disabled = false; }
   }
   VIEWS.words = () => {
     if (V.lesson && LIB.lessons[V.lesson]) return lessonView();
@@ -1848,7 +1875,7 @@
       go('flash', { mode: 'cram', q: list, i: 0, flip: false, n: 0, xp: 0, total: list.length, known: 0, unknown: 0, seen: {} });
     },
     weakDrill: b => startDrill(weakOf(b.dataset.id), Object.keys(Engine.DRILL)),
-    weakPdf: b => weakPdf(b.dataset.id),
+    weakPdf: b => weakPdf(b.dataset.id, b),
     weakDone: b => { Store.clearWeak(b.dataset.id); FX.sound.ok(); render(); },
     myWeakTog: b => { const x = S().live.wx = S().live.wx || [], id = b.dataset.id, i = x.indexOf(id); if (i >= 0) x.splice(i, 1); else x.push(id); Store.save(); FX.sound.tap(); render(); pushMyWeak(true); },
     togWeak: b => { const id = b.dataset.id; WOPEN.has(id) ? WOPEN.delete(id) : WOPEN.add(id); FX.sound.tap(); render(); },

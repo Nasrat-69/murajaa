@@ -1,6 +1,10 @@
 /* Traductions de l'interface : [français, anglais, russe]. {n} = un nombre. */
 (() => {
   const T = [
+    ["Préparation du PDF…", "Preparing the PDF…", "Готовим PDF…"],
+    ["PDF téléchargé", "PDF downloaded", "PDF скачан"],
+    ["Hors ligne : choisis « Enregistrer au format PDF » comme imprimante", "Offline: choose “Save as PDF” as the printer", "Нет сети: выбери «Сохранить как PDF» в качестве принтера"],
+    ["Mes erreurs habituelles", "My usual mistakes", "Мои частые ошибки"],
     ["Texte 1 · Une journée dans la vie d’une famille (A)", "Text 1 · A day in the life of a family (A)", "Текст 1 · Один день из жизни семьи (А)"],
     ["Texte 2 · Une journée dans la vie d’une famille (B)", "Text 2 · A day in the life of a family (B)", "Текст 2 · Один день из жизни семьи (Б)"],
     ["Texte 3 (texte à venir)", "Text 3 (text coming soon)", "Текст 3 (текст будет позже)"],
