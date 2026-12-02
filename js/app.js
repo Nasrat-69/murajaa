@@ -187,8 +187,8 @@
       ${ps.map(e => `<div class="pr ${current && AR.letters(e.p) === AR.letters(current) ? 'cur' : ''}">${ar(e.p, 'md')}<span class="pr-fr">${esc(e.fr)}</span>${e.ex ? `<span class="pr-ex">${ar(e.ex, 'sm')}</span>` : ''}</div>`).join('')}</div>`;
   }
   // la question en clair, au centre : « Quel est le pluriel ? »
-  const ASKQ = { fr: 'Traduction', pl: 'Pluriel', mud: 'Présent', amr: 'Impératif', masdar: 'Masdar', madi: 'Passé', w: 'Mot', ant: 'Contraire', syn: 'Synonyme', prep: 'Préposition', blank: 'Mot manquant', fem: 'Féminin' };
-  const ASK_AR = { fr: 'التَّرْجَمَة', pl: 'الجَمْع', mud: 'المُضَارِع', amr: 'الأَمْر', masdar: 'المَصْدَر', madi: 'المَاضِي', w: 'الكَلِمَة', ant: 'الضِّدّ', syn: 'المُرَادِف', prep: 'حَرْف الجَرّ', blank: 'الكَلِمَة النَّاقِصَة', fem: 'المُؤَنَّث', one: 'المُفْرَد' };
+  const ASKQ = { fr: 'Traduction', pl: 'Pluriel', mud: 'Présent', amr: 'Impératif', masdar: 'Masdar', madi: 'Passé', w: 'Mot', ant: 'Contraire', syn: 'Sens en arabe', prep: 'Préposition', blank: 'Mot manquant', fem: 'Féminin' };
+  const ASK_AR = { fr: 'التَّرْجَمَة', pl: 'الجَمْع', mud: 'المُضَارِع', amr: 'الأَمْر', masdar: 'المَصْدَر', madi: 'المَاضِي', w: 'الكَلِمَة', ant: 'الضِّدّ', syn: 'المَعْنَى', prep: 'حَرْف الجَرّ', blank: 'الكَلِمَة النَّاقِصَة', fem: 'المُؤَنَّث', one: 'المُفْرَد' };
   const askAr = (f, given) => ASK_AR[f === 'w' && given === 'pl' ? 'one' : f] || F[f].ar;
   const askLabel = (f, given, small) => `<div class="qask ${small ? 'sm' : ''}"><b>${ar(askAr(f, given))}</b></div>`;
   // au-dessus du mot donné : rien quand c'est le mot lui-même (« passé », « verbe » ne servent à rien)
@@ -197,7 +197,7 @@
   const prepHint = q => (q.to === 'prep' && q.item.prepFr ? `<div class="sub muted small">${esc('sens : ' + q.item.prepFr)}</div>` : '');
   function itemCard(it, compact = false, skip = []) {
     const cell = f => (it[f] && !skip.includes(f) ? `<div class="cell">${flabel(f)}${val(f, it[f], 'lg')}</div>` : '');
-    const grid = it.t === 'verb' ? ['madi', 'mud', 'amr', 'masdar'] : ['w', 'fem', 'pl', 'syn', 'ant'];
+    const grid = it.t === 'verb' ? ['madi', 'mud', 'amr', 'masdar', 'syn', 'ant'] : ['w', 'fem', 'pl', 'syn', 'ant'];
     return `<div class="icard ${compact ? 'compact' : ''}">
       <div class="cells">${grid.map(cell).join('')}</div>
       ${it.fr && !skip.includes('fr') ? `<div class="tr">${esc(it.fr)}</div>` : ''}
@@ -1510,7 +1510,7 @@
       const tag = it.custom ? '<span class="wtag">perso</span>' : (it.global ? '<span class="wtag g">ajout</span>' : (S().edits[it.id] ? '<span class="wtag">modifié</span>' : ''));
       return `<button class="wrow ${selOn ? 'sel' : ''} ${picked[it.id] ? 'picked' : ''}" data-a="${selOn ? 'pickItem' : 'editItem'}" data-id="${esc(it.id)}">
         ${selOn ? `<span class="cbx">${picked[it.id] ? ico('check') : ''}</span>` : `<span class="dot" style="--m:${Engine.mastery(it)}"></span>`}
-        <span class="wh">${ar(Engine.head(it), 'md')}</span><span class="wf">${ar(forms.filter(Boolean).join(' · '), 'sm')}</span><span class="wt">${esc(it.fr)} ${tag}</span></button>`;
+        <span class="wh">${ar(Engine.head(it), 'md')}</span><span class="wf">${ar(forms.filter(Boolean).join(' · '), 'sm')}</span><span class="wt">${esc(it.fr)} ${tag}${it.syn || it.ant ? `<span class="wsyn">${it.syn ? ar('= ' + it.syn, 'sm') : ''}${it.ant ? ar('≠ ' + it.ant, 'sm') : ''}</span>` : ''}</span></button>`;
     }).join('');
     const nPicked = Object.values(picked).filter(Boolean).length, hid = own ? [] : hiddenIn(L);
     return `<button class="link back" data-a="go" data-to="words">${ico('back')}Mots</button>

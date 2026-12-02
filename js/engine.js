@@ -18,7 +18,7 @@ const Engine = (() => {
     note: { ar: 'ملاحظة', fr: 'Note', isAr: false }
   };
   const TYPES = {
-    verb: { label: 'Verbe', ar: 'فِعْل', exam: ['madi', 'mud', 'amr', 'masdar', 'fr'], edit: ['madi', 'mud', 'amr', 'masdar', 'prep', 'fr', 'ex', 'note'] },
+    verb: { label: 'Verbe', ar: 'فِعْل', exam: ['madi', 'mud', 'amr', 'masdar', 'syn', 'fr'], edit: ['madi', 'mud', 'amr', 'masdar', 'syn', 'ant', 'prep', 'fr', 'ex', 'note'] },
     noun: { label: 'Nom', ar: 'اِسْم', exam: ['w', 'ant', 'pl', 'syn', 'fr'], edit: ['w', 'pl', 'syn', 'ant', 'fr', 'ex', 'note'] },
     adj: { label: 'Adjectif', ar: 'صِفَة', exam: ['w', 'fem', 'ant', 'pl', 'syn', 'fr'], edit: ['w', 'fem', 'pl', 'syn', 'ant', 'fr', 'ex', 'note'] },
     expr: { label: 'Expression', ar: 'عِبَارَة', exam: ['w', 'fr'], edit: ['w', 'fr', 'ex', 'note'] }
@@ -29,7 +29,7 @@ const Engine = (() => {
     conj: { label: 'Conjugaison' },
     pl: { label: 'Pluriel' },
     ant: { label: 'Contraires' },
-    syn: { label: 'Synonymes' },
+    syn: { label: 'Synonymes / sens en arabe' },
     prep: { label: 'Prépositions', hint: 'ذهب + إلى' }
   };
   const KINDS = {
@@ -40,8 +40,8 @@ const Engine = (() => {
     plural_r: { label: 'Pluriel → Singulier', cat: 'pl' },
     ant: { label: 'Mot → Contraire', cat: 'ant' },
     ant_r: { label: 'Contraire → Mot', cat: 'ant' },
-    syn: { label: 'Mot → Synonyme', cat: 'syn' },
-    syn_r: { label: 'Synonyme → Mot', cat: 'syn' }
+    syn: { label: 'Mot → Sens en arabe', cat: 'syn' },
+    syn_r: { label: 'Sens en arabe → Mot', cat: 'syn' }
   };
   for (let i = 0; i < 4; i++) KINDS['prep' + i] = { label: 'Verbe → حرف الجر', cat: 'prep' };
   // centres (markaz) : chacun a ses propres niveaux
@@ -445,7 +445,7 @@ const Engine = (() => {
     conj: { title: 'Conjugaison', desc: 'Complète le tableau : passé, présent, impératif, masdar.' },
     pl: { title: 'Pluriels', desc: 'Donne le pluriel de chaque mot.' },
     ant: { title: 'Contraires', desc: 'Donne le contraire de chaque mot.' },
-    syn: { title: 'Synonymes', desc: 'Donne le synonyme de chaque mot.' },
+    syn: { title: 'Sens en arabe', desc: 'Donne le sens en arabe (المعنى) ou le synonyme de chaque mot, verbes compris.' },
     prep: { title: 'Prépositions', desc: 'Quelle préposition (حرف الجر) va avec ce verbe ?' }
   };
   function drillPool(key, items, dir, rng) {

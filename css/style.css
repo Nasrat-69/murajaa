@@ -778,3 +778,6 @@ body.call-on .main { padding-bottom: 340px; }
 
 .oral-mask.tap { width: 100%; cursor: pointer; font: inherit; }
 .oral-mask.tap:hover { border-color: var(--primary); color: var(--primary); }
+
+.wsyn { display: flex; flex-wrap: wrap; gap: 2px 12px; justify-content: flex-end; color: var(--muted); }
+.wsyn .ar { font-size: 1rem; }

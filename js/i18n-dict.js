@@ -1,6 +1,11 @@
 /* Traductions de l'interface : [français, anglais, russe]. {n} = un nombre. */
 (() => {
   const T = [
+    ["Synonymes / sens en arabe", "Synonyms / Arabic meaning", "Синонимы / значение по-арабски"],
+    ["Mot → Sens en arabe", "Word → Arabic meaning", "Слово → значение по-арабски"],
+    ["Sens en arabe → Mot", "Arabic meaning → Word", "Значение по-арабски → слово"],
+    ["Sens en arabe", "Arabic meaning", "Значение по-арабски"],
+    ["Donne le sens en arabe (المعنى) ou le synonyme de chaque mot, verbes compris.", "Give the Arabic meaning (المعنى) or synonym of each word, verbs included.", "Дай значение по-арабски (المعنى) или синоним каждого слова, включая глаголы."],
     ["Al-ʿArabiyya bayna yadayk", "Al-ʿArabiyya bayna yadayk", "Аль-Арабийя байна йадайк"],
     ["Manuel « L’arabe entre tes mains » (4 niveaux)", "“Arabic Between Your Hands” textbook (4 levels)", "Учебник «Арабский язык перед тобой» (4 уровня)"],
     ["Unité 1 · Leçon 1 · Le miel est une guérison", "Unit 1 · Lesson 1 · Honey is a cure", "Раздел 1 · Урок 1 · В мёде исцеление"],
