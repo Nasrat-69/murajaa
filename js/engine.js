@@ -47,7 +47,8 @@ const Engine = (() => {
   // centres (markaz) : chacun a ses propres niveaux
   const CENTERS = [
     { id: 'ibaanah', name: 'Al-Ibaanah', ar: 'الإِبَانَة', desc: 'Méthode du centre Al-Ibaanah (Le Caire)' },
-    { id: 'furqan', name: 'Al-Furqan', ar: 'الفُرْقَان', desc: 'Méthode du centre Al-Furqan' }
+    { id: 'furqan', name: 'Al-Furqan', ar: 'الفُرْقَان', desc: 'Méthode du centre Al-Furqan' },
+    { id: 'bayna', name: 'Al-ʿArabiyya bayna yadayk', ar: 'العَرَبِيَّة بَيْنَ يَدَيْك', desc: 'Manuel « L’arabe entre tes mains » (4 niveaux)' }
   ];
   const HURUF = ['إِلَى', 'مِنْ', 'فِي', 'عَلَى', 'عَنْ', 'بِـ', 'لِـ', 'مَعَ'];
   const S = () => Store.S;

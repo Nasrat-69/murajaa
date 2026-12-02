@@ -1,6 +1,9 @@
 /* Traductions de l'interface : [français, anglais, russe]. {n} = un nombre. */
 (() => {
   const T = [
+    ["Al-ʿArabiyya bayna yadayk", "Al-ʿArabiyya bayna yadayk", "Аль-Арабийя байна йадайк"],
+    ["Manuel « L’arabe entre tes mains » (4 niveaux)", "“Arabic Between Your Hands” textbook (4 levels)", "Учебник «Арабский язык перед тобой» (4 уровня)"],
+    ["Unité 1 · Leçon 1 · Le miel est une guérison", "Unit 1 · Lesson 1 · Honey is a cure", "Раздел 1 · Урок 1 · В мёде исцеление"],
     ["Réponse cachée · touche pour voir", "Answer hidden · tap to see", "Ответ скрыт · нажми, чтобы увидеть"],
     ["Ce compte n’a encore aucun mot raté. Chaque compte a sa propre liste : les mots ratés avec ce compte (en révision, à l’examen, dans les jeux ou en duel) apparaîtront ici et dans l’onglet « À revoir ».", "This account has no missed words yet. Each account has its own list: words missed with this account (review, exam, games or duel) will show here and in the “To review” tab.", "У этого аккаунта пока нет ошибок. У каждого аккаунта свой список: ошибки этого аккаунта (повторение, экзамен, игры, дуэль) появятся здесь и во вкладке «Повторить»."],
     ["À revoir", "To review", "Повторить"],
