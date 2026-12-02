@@ -136,7 +136,7 @@ const Engine = (() => {
       case 'frar': return it.fr ? { p: ['fr'], a: [h] } : null;
       case 'forms': return it.t === 'verb' && it.mud ? { p: ['madi'], a: ['mud', 'amr', 'masdar'].filter(f => it[f]) } : null;
       case 'plural': return it.pl ? { p: [h], a: ['pl'] } : null;
-      case 'plural_r': return it.pl ? { p: ['pl'], a: [h] } : null;
+      case 'plural_r': return null; // jamais pluriel → singulier (trop facile : on retrouve la racine)
       case 'ant': return it.ant ? { p: [h], a: ['ant'] } : null;
       case 'ant_r': return it.ant ? { p: ['ant'], a: [h] } : null;
       case 'syn': return it.syn ? { p: [h], a: ['syn'] } : null;
@@ -149,9 +149,10 @@ const Engine = (() => {
     if (what.tr) { if (dir !== 'fr') k.push('arfr'); if (dir !== 'ar') k.push('frar'); }
     if (what.conj) k.push('forms');
     for (const c of ['pl', 'ant', 'syn']) if (what[c]) {
-      const base = c === 'pl' ? 'plural' : c;
-      if (dir !== 'fr') k.push(base);
-      if (dir !== 'ar') k.push(base + '_r');
+      // pluriel : toujours singulier → pluriel (jamais l'inverse, trop facile)
+      if (c === 'pl') { k.push('plural'); continue; }
+      if (dir !== 'fr') k.push(c);
+      if (dir !== 'ar') k.push(c + '_r');
     }
     if (what.prep) k.push('prep0', 'prep1', 'prep2', 'prep3');
     return k;
@@ -403,7 +404,7 @@ const Engine = (() => {
     switch (key) {
       case 'tr': return its.filter(it => it.fr && head(it)).flatMap(it => [{ it, given: headF(it), hidden: ['fr'] }, { it, given: 'fr', hidden: [headF(it)] }]);
       case 'conj': return its.filter(it => it.t === 'verb' && it.mud).map(it => { const fs = ['madi', 'mud', 'amr', 'masdar'].filter(f => it[f]); return { it, given: 'madi', hidden: fs.filter(f => f !== 'madi') }; });
-      case 'pl': return its.filter(it => it.pl).flatMap(it => [{ it, given: headF(it), hidden: ['pl'] }, { it, given: 'pl', hidden: [headF(it)] }]);
+      case 'pl': return its.filter(it => it.pl).map(it => ({ it, given: headF(it), hidden: ['pl'] }));
       case 'antsyn': return its.flatMap(it => [it.ant ? { it, given: headF(it), hidden: ['ant'] } : null, it.syn ? { it, given: headF(it), hidden: ['syn'] } : null]).filter(Boolean);
       case 'prep': return its.filter(it => it.t === 'verb' && it.prep).map(it => ({ it, given: 'madi', hidden: ['prep'] }));
       case 'sent': return its.map(it => { const b = blankOf(it); return b ? { it: Object.assign({}, it, { blank: b.word, exBlank: b.sentence }), given: 'exBlank', hidden: ['blank'] } : null; }).filter(Boolean);
@@ -483,7 +484,7 @@ const Engine = (() => {
   const PAIRS = {
     tr: [['w', 'fr'], ['fr', 'w'], ['madi', 'fr'], ['fr', 'madi']],
     conj: [['madi', 'mud'], ['madi', 'masdar'], ['madi', 'amr'], ['masdar', 'madi'], ['mud', 'amr']],
-    pl: [['w', 'pl'], ['pl', 'w']],
+    pl: [['w', 'pl']],
     ant: [['w', 'ant'], ['ant', 'w']],
     syn: [['w', 'syn'], ['syn', 'w']],
     prep: [['madi', 'prep']]

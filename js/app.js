@@ -1474,13 +1474,36 @@
     const decks = [...new Set(groups.map(g => g.d))];
     return `<div class="page-h"><h1>À revoir</h1><p class="muted">Tous les mots que tu as ratés, en révision, à l'examen, dans les jeux ou en duel. Un mot sort de la liste quand tu le réussis à nouveau.</p></div>
       <section class="panel"><div class="row between wrap"><h2>${ico('target', 'red')} ${total} mot${total > 1 ? 's' : ''} à revoir</h2>
-        <div class="row wrap"><button class="btn primary" data-a="weakCram" data-id="">${ico('zap')}Réviser tout</button><button class="btn" data-a="weakDrill" data-id="">${ico('exam')}Tout sur chaque mot</button></div></div></section>
+        <div class="row wrap"><button class="btn primary" data-a="weakCram" data-id="">${ico('zap')}Réviser tout</button><button class="btn" data-a="weakDrill" data-id="">${ico('exam')}Tout sur chaque mot</button><button class="btn" data-a="weakPdf" data-id="">${ico('download')}Télécharger en PDF</button></div></div></section>
       ${decks.map(d => `<h2 class="sec">${ar(d.title, 'sm')} <small class="muted">${esc(d.subtitle || '')}</small></h2>
         ${groups.filter(g => g.d === d).map(g => `<section class="panel wlesson"><div class="row between wrap"><div><b>${esc(g.l.title)}</b> <small class="koc">${g.items.length} à revoir</small></div>
-          <div class="row wrap"><button class="btn sm" data-a="weakCram" data-id="${esc(g.l.id)}">${ico('zap')}Réviser</button><button class="btn sm ghost" data-a="weakDrill" data-id="${esc(g.l.id)}">${ico('exam')}Tout sur chaque mot</button></div></div>
+          <div class="row wrap"><button class="btn sm" data-a="weakCram" data-id="${esc(g.l.id)}">${ico('zap')}Réviser</button><button class="btn sm ghost" data-a="weakDrill" data-id="${esc(g.l.id)}">${ico('exam')}Tout sur chaque mot</button><button class="icon sm" data-a="weakPdf" data-id="${esc(g.l.id)}" data-tip="Télécharger ce texte en PDF" aria-label="PDF">${ico('download')}</button></div></div>
           <div class="wlist">${g.items.map(it => `<div class="witem">${ar(Engine.head(it), 'md')}<span class="muted small">${esc(it.fr || '')}</span><button class="icon sm" data-a="weakDone" data-id="${esc(it.id)}" data-tip="Je le sais maintenant : retirer de la liste" aria-label="Retirer">${ico('check')}</button></div>`).join('')}</div></section>`).join('')}`).join('')}`;
   };
   const weakOf = lid => (lid ? weakByLesson().filter(g => g.l.id === lid) : weakByLesson()).flatMap(g => g.items);
+  // fiche imprimable (Enregistrer en PDF) de tous les mots ratés, les plus ratés en premier
+  function weakPdf(lid) {
+    const groups = lid ? weakByLesson().filter(g => g.l.id === lid) : weakByLesson();
+    if (!groups.length) { toast('Aucun mot à revoir'); return; }
+    const cell = v => (v ? `<span lang="ar" dir="rtl">${esc(v)}</span>` : '');
+    const prepOf = it => (it.prep || '').split(' / ').map(x => x.split(' = ')[0]).filter(Boolean).join(' / ');
+    const row = it => {
+      const r = S().items[it.id] || { err: 0 };
+      const forms = it.t === 'verb' ? [it.mud, it.amr, it.masdar].filter(Boolean).join(' · ') : (it.pl || '');
+      return `<tr><td class="pa">${cell(Engine.head(it))}</td><td class="pa">${cell(forms)}</td><td class="pa">${cell(it.syn)}</td><td class="pa">${cell(it.ant)}</td><td class="pa">${cell(prepOf(it))}</td><td>${esc(it.fr || '')}</td><td class="perr">${r.err}</td></tr>`;
+    };
+    const total = groups.reduce((a, g) => a + g.items.length, 0);
+    let el = document.getElementById('printArea');
+    if (!el) { el = document.createElement('div'); el.id = 'printArea'; document.body.appendChild(el); }
+    el.innerHTML = `<h1>Mes erreurs habituelles · ${total} mot${total > 1 ? 's' : ''}</h1><p>${new Date().toLocaleDateString()} · les mots les plus ratés en premier</p>
+      ${groups.map(g => `<h2>${esc(g.d.subtitle || '')} · ${esc(g.l.title)} <span lang="ar" dir="rtl">${esc(g.l.titleAr || '')}</span></h2>
+        <table><thead><tr><th>الكَلِمَة</th><th>الجَمْع / التَّصْرِيف</th><th>= مُرَادِف</th><th>≠ مُضَادّ</th><th>حَرْف</th><th>Sens</th><th>✗</th></tr></thead>
+        <tbody>${g.items.slice().sort((a, b) => Engine.weakScore(b) - Engine.weakScore(a)).map(row).join('')}</tbody></table>`).join('')}`;
+    document.body.classList.add('printing');
+    const off = () => { document.body.classList.remove('printing'); window.removeEventListener('afterprint', off); };
+    window.addEventListener('afterprint', off);
+    setTimeout(() => window.print(), 50);
+  }
   VIEWS.words = () => {
     if (V.lesson && LIB.lessons[V.lesson]) return lessonView();
     const decks = centerDecks(), base = decks.filter(d => !d.user), mine = decks.filter(d => d.user);
@@ -1825,6 +1848,7 @@
       go('flash', { mode: 'cram', q: list, i: 0, flip: false, n: 0, xp: 0, total: list.length, known: 0, unknown: 0, seen: {} });
     },
     weakDrill: b => startDrill(weakOf(b.dataset.id), Object.keys(Engine.DRILL)),
+    weakPdf: b => weakPdf(b.dataset.id),
     weakDone: b => { Store.clearWeak(b.dataset.id); FX.sound.ok(); render(); },
     myWeakTog: b => { const x = S().live.wx = S().live.wx || [], id = b.dataset.id, i = x.indexOf(id); if (i >= 0) x.splice(i, 1); else x.push(id); Store.save(); FX.sound.tap(); render(); pushMyWeak(true); },
     togWeak: b => { const id = b.dataset.id; WOPEN.has(id) ? WOPEN.delete(id) : WOPEN.add(id); FX.sound.tap(); render(); },

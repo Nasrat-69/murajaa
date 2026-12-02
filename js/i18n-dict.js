@@ -1,6 +1,12 @@
 /* Traductions de l'interface : [français, anglais, russe]. {n} = un nombre. */
 (() => {
   const T = [
+    ["Texte 1 · Une journée dans la vie d’une famille (A)", "Text 1 · A day in the life of a family (A)", "Текст 1 · Один день из жизни семьи (А)"],
+    ["Texte 2 · Une journée dans la vie d’une famille (B)", "Text 2 · A day in the life of a family (B)", "Текст 2 · Один день из жизни семьи (Б)"],
+    ["Texte 3 (texte à venir)", "Text 3 (text coming soon)", "Текст 3 (текст будет позже)"],
+    ["Télécharger en PDF", "Download as PDF", "Скачать в PDF"],
+    ["Télécharger ce texte en PDF", "Download this text as PDF", "Скачать этот текст в PDF"],
+    ["Aucun mot à revoir", "No words to review", "Нет слов для повторения"],
     ["Synonymes / sens en arabe", "Synonyms / Arabic meaning", "Синонимы / значение по-арабски"],
     ["Mot → Sens en arabe", "Word → Arabic meaning", "Слово → значение по-арабски"],
     ["Sens en arabe → Mot", "Arabic meaning → Word", "Значение по-арабски → слово"],

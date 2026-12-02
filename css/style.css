@@ -781,3 +781,21 @@ body.call-on .main { padding-bottom: 340px; }
 
 .wsyn { display: flex; flex-wrap: wrap; gap: 2px 12px; justify-content: flex-end; color: var(--muted); }
 .wsyn .ar { font-size: 1rem; }
+
+/* fiche PDF des mots ratés (window.print → Enregistrer en PDF) */
+#printArea { display: none; }
+@media print {
+  @page { margin: 12mm; }
+  body.printing > *:not(#printArea) { display: none !important; }
+  body.printing { background: #fff !important; color: #000 !important; }
+  body.printing #printArea { display: block; font: 11pt/1.35 system-ui, sans-serif; color: #000; }
+  #printArea h1 { font-size: 16pt; margin: 0 0 2px; }
+  #printArea > p { margin: 0 0 10px; color: #555; }
+  #printArea h2 { font-size: 12pt; margin: 14px 0 4px; break-after: avoid; }
+  #printArea table { width: 100%; border-collapse: collapse; }
+  #printArea th, #printArea td { border: 1px solid #bbb; padding: 3px 6px; vertical-align: middle; text-align: start; }
+  #printArea th { background: #eee; font-size: 9pt; }
+  #printArea tr { break-inside: avoid; }
+  #printArea td.pa { font-family: 'Amiri', 'Scheherazade New', 'Traditional Arabic', serif; font-size: 15pt; line-height: 1.9; text-align: right; direction: rtl; }
+  #printArea td.perr { text-align: center; font-weight: 700; }
+}
