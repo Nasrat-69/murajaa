@@ -394,7 +394,9 @@ const Engine = (() => {
   const SECTIONS = {
     tr: { title: 'Vocabulaire', desc: 'Traduis les mots (dans les deux sens).' },
     conj: { title: 'Conjugaison', desc: 'Complète le tableau : passé, présent, impératif, masdar.' },
-    pl: { title: 'Pluriels', desc: 'Donne le pluriel (ou le singulier).' },
+    pl: { title: 'Pluriels', desc: 'Donne le pluriel du mot.' },
+    ant: { title: 'Contraires', desc: 'Donne le contraire de chaque mot.' },
+    syn: { title: 'Sens en arabe', desc: 'Donne le synonyme ou le sens en arabe (المعنى).' },
     antsyn: { title: 'Contraires et synonymes', desc: 'Donne le contraire ou le synonyme demandé.' },
     prep: { title: 'Prépositions', desc: 'Quelle préposition (حرف الجر) va avec ce verbe ?' },
     sent: { title: 'Phrases à trous', desc: 'Retrouve le mot qui manque dans la phrase.' }
@@ -405,6 +407,8 @@ const Engine = (() => {
       case 'tr': return its.filter(it => it.fr && head(it)).flatMap(it => [{ it, given: headF(it), hidden: ['fr'] }, { it, given: 'fr', hidden: [headF(it)] }]);
       case 'conj': return its.filter(it => it.t === 'verb' && it.mud).map(it => { const fs = ['madi', 'mud', 'amr', 'masdar'].filter(f => it[f]); return { it, given: 'madi', hidden: fs.filter(f => f !== 'madi') }; });
       case 'pl': return its.filter(it => it.pl).map(it => ({ it, given: headF(it), hidden: ['pl'] }));
+      case 'ant': return its.filter(it => it.ant && head(it)).map(it => ({ it, given: headF(it), hidden: ['ant'] }));
+      case 'syn': return its.filter(it => it.syn && head(it)).map(it => ({ it, given: headF(it), hidden: ['syn'] }));
       case 'antsyn': return its.flatMap(it => [it.ant ? { it, given: headF(it), hidden: ['ant'] } : null, it.syn ? { it, given: headF(it), hidden: ['syn'] } : null]).filter(Boolean);
       case 'prep': return its.filter(it => it.t === 'verb' && it.prep).map(it => ({ it, given: 'madi', hidden: ['prep'] }));
       case 'sent': return its.map(it => { const b = blankOf(it); return b ? { it: Object.assign({}, it, { blank: b.word, exBlank: b.sentence }), given: 'exBlank', hidden: ['blank'] } : null; }).filter(Boolean);

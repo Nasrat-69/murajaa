@@ -285,7 +285,7 @@
     const items = Engine.itemsFor(sel()), cards = Engine.cards(items, r);
     const cnt = Engine.countWhich(cards), avail = cnt[r.which] || 0;
     const n = r.which === 'due' || r.n === 'all' ? avail : Math.min(avail, r.n);
-    return `<div class="page-h"><h1>Réviser</h1><p class="muted">Tu choisis tout : les textes, le type de question, les cartes et la façon de réviser.</p></div>
+    return `<div class="page-h"><h1>Réviser</h1><p class="muted">Tu choisis tout : les textes, le type de question, les cartes et la façon de réviser.</p><button class="btn sm ghost" data-a="pdfOpen" data-src="sel">${ico('download')}Fiche PDF (révision ou contrôle)</button></div>
       <section class="panel"><h2 class="step"><i>1</i>Quels textes ?</h2>${picker()}</section>
       <section class="panel"><h2 class="step"><i>2</i>Type de question</h2>${whatChips(r.what, 'revWhat')}
         <h3>Sens</h3>${seg('revOpt', 'dir', [['ar', 'Arabe → Français'], ['fr', 'Français → Arabe'], ['both', 'Les deux']], r.dir)}
@@ -453,10 +453,10 @@
     const hist = S().exams.filter(e => e.center === S().center).slice(-6).reverse();
     const per = p.size === 'all' ? 25 : p.size;
     const total = p.sections.reduce((a, k) => a + Math.min(Engine.sectionCount(k, items), per), 0);
-    return `<div class="page-h"><h1>Examen blanc</h1><p class="muted">Comme le jour de l'examen : une copie en plusieurs parties, sans aide ni correction pendant l'épreuve. À la fin, tu as ta note, la correction détaillée et un plan de révision.</p></div>
+    return `<div class="page-h"><h1>Examen blanc</h1><p class="muted">Comme le jour de l'examen : une copie en plusieurs parties, sans aide ni correction pendant l'épreuve. À la fin, tu as ta note, la correction détaillée et un plan de révision.</p><button class="btn sm ghost" data-a="pdfOpen" data-src="sel">${ico('download')}Contrôle à imprimer (PDF)</button></div>
       <section class="panel"><h2 class="step"><i>1</i>Sur quels textes ?</h2>${picker()}</section>
       <section class="panel"><h2 class="step"><i>2</i>Parties de l'examen</h2>
-        <div class="wchips">${Object.entries(Engine.SECTIONS).map(([k, s]) => {
+        <div class="wchips">${Object.entries(Engine.SECTIONS).filter(([k]) => k !== 'antsyn').map(([k, s]) => {
           const n = Engine.sectionCount(k, items), on = p.sections.includes(k);
           return `<button class="wchip ${on ? 'on' : ''} ${n ? '' : 'empty'}" data-a="paperSec" data-k="${k}">${ico(SEC_ICON[k])}<b>${s.title}</b><small>${n} mot${n > 1 ? 's' : ''}</small><i class="tick">${ico('check')}</i></button>`;
         }).join('')}</div></section>
@@ -1474,40 +1474,65 @@
     const decks = [...new Set(groups.map(g => g.d))];
     return `<div class="page-h"><h1>À revoir</h1><p class="muted">Tous les mots que tu as ratés, en révision, à l'examen, dans les jeux ou en duel. Un mot sort de la liste quand tu le réussis à nouveau.</p></div>
       <section class="panel"><div class="row between wrap"><h2>${ico('target', 'red')} ${total} mot${total > 1 ? 's' : ''} à revoir</h2>
-        <div class="row wrap"><button class="btn primary" data-a="weakCram" data-id="">${ico('zap')}Réviser tout</button><button class="btn" data-a="weakDrill" data-id="">${ico('exam')}Tout sur chaque mot</button><button class="btn" data-a="weakPdf" data-id="">${ico('download')}Télécharger en PDF</button></div></div></section>
+        <div class="row wrap"><button class="btn primary" data-a="weakCram" data-id="">${ico('zap')}Réviser tout</button><button class="btn" data-a="weakDrill" data-id="">${ico('exam')}Tout sur chaque mot</button><button class="btn" data-a="pdfOpen" data-id="">${ico('download')}Télécharger en PDF</button></div></div></section>
       ${decks.map(d => `<h2 class="sec">${ar(d.title, 'sm')} <small class="muted">${esc(d.subtitle || '')}</small></h2>
         ${groups.filter(g => g.d === d).map(g => `<section class="panel wlesson"><div class="row between wrap"><div><b>${esc(g.l.title)}</b> <small class="koc">${g.items.length} à revoir</small></div>
-          <div class="row wrap"><button class="btn sm" data-a="weakCram" data-id="${esc(g.l.id)}">${ico('zap')}Réviser</button><button class="btn sm ghost" data-a="weakDrill" data-id="${esc(g.l.id)}">${ico('exam')}Tout sur chaque mot</button><button class="icon sm" data-a="weakPdf" data-id="${esc(g.l.id)}" data-tip="Télécharger ce texte en PDF" aria-label="PDF">${ico('download')}</button></div></div>
+          <div class="row wrap"><button class="btn sm" data-a="weakCram" data-id="${esc(g.l.id)}">${ico('zap')}Réviser</button><button class="btn sm ghost" data-a="weakDrill" data-id="${esc(g.l.id)}">${ico('exam')}Tout sur chaque mot</button><button class="icon sm" data-a="pdfOpen" data-id="${esc(g.l.id)}" data-tip="Télécharger ce texte en PDF" aria-label="PDF">${ico('download')}</button></div></div>
           <div class="wlist">${g.items.map(it => `<div class="witem">${ar(Engine.head(it), 'md')}<span class="muted small">${esc(it.fr || '')}</span><button class="icon sm" data-a="weakDone" data-id="${esc(it.id)}" data-tip="Je le sais maintenant : retirer de la liste" aria-label="Retirer">${ico('check')}</button></div>`).join('')}</div></section>`).join('')}`).join('')}`;
   };
   const weakOf = lid => (lid ? weakByLesson().filter(g => g.l.id === lid) : weakByLesson()).flatMap(g => g.items);
-  // fiche PDF colorée de tous les mots ratés (les plus ratés en premier), téléchargée directement
+  // ---- fiches PDF : révision (avec réponses) ou contrôle (à compléter), par catégorie ----
   const loadScript = src => new Promise((ok, ko) => { const x = document.createElement('script'); x.src = src; x.onload = ok; x.onerror = ko; document.head.appendChild(x); });
-  function weakSheet(groups) {
-    // chaque mot arabe dans sa propre case : le rendu en image perd sinon les espaces et l'ordre droite → gauche
-    const aw = v => `<span class="aw" lang="ar">${String(v).trim().split(/\s+/).map(t => `<span class="${/^[\/·=≠]$/.test(t) ? 'sep' : ''}">${esc(t)}</span>`).join('')}</span>`;
-    const cell = v => (v ? aw(v) : '<span class="nil">—</span>');
-    const prepOf = it => (it.prep || '').split(' / ').map(x => x.split(' = ')[0]).filter(Boolean).join(' / ');
-    const total = groups.reduce((a, g) => a + g.items.length, 0);
-    const row = it => {
-      const r = S().items[it.id] || { err: 0 };
-      const forms = it.t === 'verb' ? [it.mud, it.amr, it.masdar].filter(Boolean).join(' · ') : (it.pl || '');
-      const hot = r.err >= 3 ? 'h3' : r.err === 2 ? 'h2' : 'h1';
-      return `<tr><td class="c-w">${cell(Engine.head(it))}</td><td class="c-f">${cell(forms)}</td><td class="c-s">${cell(it.syn)}</td><td class="c-a">${cell(it.ant)}</td><td class="c-p">${cell(prepOf(it))}</td><td class="c-m">${esc(it.fr || '')}</td><td class="c-e"><b class="${hot}">${r.err}</b></td></tr>`;
-    };
-    return `<div class="ps-top"><div><div class="ps-ar">${aw('أَخْطَائِي المُتَكَرِّرَة')}</div><h1>Mes erreurs habituelles</h1>
-        <p>${total} mot${total > 1 ? 's' : ''} à revoir · ${new Date().toLocaleDateString()} · les plus ratés en premier</p></div>
-        <div class="ps-leg"><i class="k-f">Pluriel / formes</i><i class="k-s">= Synonyme</i><i class="k-a">≠ Contraire</i><i class="k-p">Préposition</i><i class="k-e">✗ Erreurs</i></div></div>
-      ${groups.map((g, n) => `<section class="ps-sec t${n % 4}"><div class="ps-h"><span>${esc(g.d.subtitle || '')} · ${esc(g.l.title)}</span>${g.l.titleAr ? aw(g.l.titleAr) : ''}<em>${g.items.length}</em></div>
-        <table><thead><tr><th class="c-w">${aw('الكَلِمَة')}</th><th class="c-f">${aw('الجَمْع / التَّصْرِيف')}</th><th class="c-s">${aw('= مُرَادِف')}</th><th class="c-a">${aw('≠ مُضَادّ')}</th><th class="c-p">${aw('حَرْف')}</th><th class="c-m">Sens</th><th class="c-e">✗</th></tr></thead>
-        <tbody>${g.items.slice().sort((a, b) => Engine.weakScore(b) - Engine.weakScore(a)).map(row).join('')}</tbody></table></section>`).join('')}
-      <div class="ps-foot">Murājaʿa · révise ces mots dans l’onglet « À revoir »</div>`;
+  // chaque mot arabe dans sa propre case : le rendu en image perd sinon les espaces et l'ordre droite → gauche
+  const aw = v => `<span class="aw" lang="ar">${String(v).trim().split(/\s+/).map(t => `<span class="${/^[\/·=≠]$/.test(t) ? 'sep' : ''}">${esc(t)}</span>`).join('')}</span>`;
+  const PCAT = {
+    tr: { t: 'Traduction', ar: 'التَّرْجَمَة', pool: its => its.filter(it => it.fr && Engine.head(it)),
+      cols: [{ h: 'الكَلِمَة', v: it => Engine.head(it), ar: 1, w: 1 }, { h: 'Sens', v: it => it.fr, ans: 1 }] },
+    pl: { t: 'Pluriels', ar: 'الجَمْع', pool: its => its.filter(it => it.pl && it.t !== 'verb'),
+      cols: [{ h: 'المُفْرَد', v: it => Engine.head(it), ar: 1, w: 1 }, { h: 'الجَمْع', v: it => it.pl, ar: 1, ans: 1 }, { h: 'Sens', v: it => it.fr, sm: 1 }] },
+    conj: { t: 'Conjugaison', ar: 'التَّصْرِيف', pool: its => its.filter(it => it.t === 'verb' && it.mud),
+      cols: [{ h: 'المَاضِي', v: it => it.madi, ar: 1, w: 1 }, { h: 'المُضَارِع', v: it => it.mud, ar: 1, ans: 1 }, { h: 'الأَمْر', v: it => it.amr, ar: 1, ans: 1 }, { h: 'المَصْدَر', v: it => it.masdar, ar: 1, ans: 1 }, { h: 'Sens', v: it => it.fr, sm: 1 }] },
+    ant: { t: 'Contraires', ar: 'الضِّدّ', pool: its => its.filter(it => it.ant && Engine.head(it)),
+      cols: [{ h: 'الكَلِمَة', v: it => Engine.head(it), ar: 1, w: 1 }, { h: '≠ الضِّدّ', v: it => it.ant, ar: 1, ans: 1 }, { h: 'Sens', v: it => it.fr, sm: 1 }] },
+    syn: { t: 'Synonymes / sens en arabe', ar: 'المَعْنَى', pool: its => its.filter(it => it.syn && Engine.head(it)),
+      cols: [{ h: 'الكَلِمَة', v: it => Engine.head(it), ar: 1, w: 1 }, { h: '= المَعْنَى', v: it => it.syn, ar: 1, ans: 1 }, { h: 'Sens', v: it => it.fr, sm: 1 }] },
+    prep: { t: 'Prépositions', ar: 'حَرْف الجَرّ', pool: its => Engine.expandPreps(its).filter(it => it.t === 'verb' && it.prep),
+      cols: [{ h: 'الفِعْل', v: it => it.madi, ar: 1, w: 1 }, { h: 'Sens', v: it => it.prepFr || it.fr, sm: 1 }, { h: 'حَرْف الجَرّ', v: it => it.prep, ar: 1, ans: 1 }, { h: 'مِثَال', v: it => it.prepEx, ar: 1, ex: 1, rev: 1 }] }
+  };
+  const PCAT_KEYS = ['tr', 'pl', 'conj', 'ant', 'syn', 'prep'];
+  const pdfSrcItems = () => (S().pdf.src === 'weak' ? weakOf(V.lid || '') : Engine.itemsFor(sel()));
+  function pdfRows(cat, items) {
+    const p = S().pdf, rows = PCAT[cat].pool(items);
+    if (p.order === 'random') return Engine.shuffle(rows.slice());
+    if (p.order === 'err') return rows.slice().sort((a, b) => Engine.weakScore(b) - Engine.weakScore(a));
+    return rows;
   }
-  async function weakPdf(lid, btn) {
-    const groups = lid ? weakByLesson().filter(g => g.l.id === lid) : weakByLesson();
-    if (!groups.length) { toast('Aucun mot à revoir'); return; }
-    const sheet = document.createElement('div'); sheet.className = 'pdfsheet'; sheet.innerHTML = weakSheet(groups);
-    const name = 'mes-erreurs-' + new Date().toISOString().slice(0, 10) + '.pdf';
+  function pdfSheet() {
+    const p = S().pdf, items = pdfSrcItems(), test = p.kind === 'test', weak = p.src === 'weak';
+    const cats = PCAT_KEYS.filter(k => p.cats.includes(k)), secs = cats.map(k => ({ k, rows: pdfRows(k, items) })).filter(x => x.rows.length);
+    const total = secs.reduce((a, x) => a + x.rows.length, 0);
+    const cell = (c, it) => { const v = c.v(it); return v ? (c.ar ? aw(v) : esc(v)) : '<span class="nil">—</span>'; };
+    const src = weak ? (V.lid && LIB.lessons[V.lid] ? 'Mes mots ratés · ' + LIB.lessons[V.lid].title : 'Mes mots ratés') : (ids => (ids.length > 3 ? ids.length + ' textes' : ids.map(id => (LIB.lessons[id] || {}).title).filter(Boolean).join(' · ')))(sel());
+    const sec = x => {
+      const C = PCAT[x.k], cols = C.cols.filter(c => !(test && c.rev));
+      return `<section class="ps-sec k-${x.k}"><div class="ps-h">${aw(C.ar)}<span>${esc(C.t)}</span><em>${x.rows.length}</em></div>
+        <table><thead><tr><th class="c-n">#</th>${cols.map(c => `<th class="${c.ans ? 'c-ans' : ''} ${c.sm ? 'c-sm' : ''}">${/[؀-ۿ]/.test(c.h) ? aw(c.h) : esc(c.h)}</th>`).join('')}${weak && !test ? '<th class="c-e">✗</th>' : ''}</tr></thead>
+        <tbody>${x.rows.map((it, n) => `<tr><td class="c-n">${n + 1}</td>${cols.map(c => test && c.ans ? '<td class="blank"></td>' : `<td class="${c.w ? 'c-w' : ''} ${c.ans ? 'c-ans' : ''} ${c.sm ? 'c-sm' : ''} ${c.ex ? 'c-ex' : ''} ${c.ar ? 'r' : ''}">${cell(c, it)}</td>`).join('')}${weak && !test ? `<td class="c-e"><b class="h${Math.min(3, Math.max(1, (S().items[it.id] || { err: 1 }).err))}">${(S().items[it.id] || { err: 0 }).err}</b></td>` : ''}</tr>`).join('')}</tbody></table></section>`;
+    };
+    const key = test && p.key ? `<div class="ps-key"><div class="ps-kh">${aw('التَّصْحِيح')}<b>Corrigé</b></div>${secs.map(x => {
+      const cols = PCAT[x.k].cols.filter(c => c.ans);
+      return `<div class="ps-ks k-${x.k}"><b>${esc(PCAT[x.k].t)}</b><div class="ps-kl">${x.rows.map((it, n) => `<span><i>${n + 1}</i>${cols.map(c => (c.ar ? aw(c.v(it) || '—') : esc(c.v(it) || '—'))).join('<s>·</s>')}</span>`).join('')}</div></div>`;
+    }).join('')}</div>` : '';
+    const html = `<div class="ps-top ${test ? 'test' : ''}"><div><div class="ps-ar">${aw(test ? 'اِخْتِبَار' : 'وَرَقَةُ مُرَاجَعَة')}</div><h1>${test ? 'Contrôle' : 'Fiche de révision'} · ${esc(secs.map(x => PCAT[x.k].t).join(', '))}</h1>
+        <p>${esc(src)} · ${total} question${total > 1 ? 's' : ''} · ${new Date().toLocaleDateString()}${p.order === 'random' ? ' · ordre aléatoire' : ''}</p></div>
+        ${test ? `<div class="ps-name"><span>Nom : ________________</span><span>Note : ______ / ${total}</span></div>` : ''}</div>
+      ${secs.map(sec).join('')}${key}<div class="ps-foot">Murājaʿa</div>`;
+    return { html, total, name: (test ? 'controle-' : 'revision-') + secs.map(x => x.k).join('-') + '-' + new Date().toISOString().slice(0, 10) + '.pdf' };
+  }
+  async function pdfDownload(btn) {
+    const { html, total, name } = pdfSheet();
+    if (!total) { toast('Rien à mettre dans la fiche'); return; }
+    const sheet = document.createElement('div'); sheet.className = 'pdfsheet'; sheet.innerHTML = html;
     if (btn) btn.disabled = true;
     toast('Préparation du PDF…');
     try {
@@ -1515,8 +1540,8 @@
       if (document.fonts && document.fonts.ready) await document.fonts.ready;
       await window.html2pdf().set({
         margin: [8, 8, 10, 8], filename: name, image: { type: 'jpeg', quality: 0.96 },
-        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', windowWidth: 760 },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }, pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.ps-h'] }
+        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0 },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }, pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.ps-h', '.ps-kl span'], before: '.ps-key' }
       }).from(sheet).save();
       toast('PDF téléchargé');
     } catch (e) {
@@ -1531,6 +1556,26 @@
       setTimeout(() => window.print(), 300);
     } finally { if (btn) btn.disabled = false; }
   }
+  VIEWS.pdf = () => {
+    const p = S().pdf, weak = p.src === 'weak', items = pdfSrcItems(), nWeak = weakOf('').length;
+    const cnt = k => PCAT[k].pool(items).length;
+    const total = PCAT_KEYS.filter(k => p.cats.includes(k)).reduce((a, k) => a + cnt(k), 0);
+    const lid = weak && V.lid && LIB.lessons[V.lid];
+    return `<div class="page-h"><h1>Télécharger en PDF</h1><p class="muted">Une fiche à imprimer ou à garder sur ton téléphone : en révision avec les réponses, ou en contrôle à compléter, sur une seule catégorie (les contraires, les prépositions…) ou plusieurs.</p></div>
+      <section class="panel"><h2 class="step"><i>1</i>Quels mots ?</h2>${seg('pdfOpt', 'src', [['sel', 'Les textes choisis'], ['weak', `Mes mots ratés (${nWeak})`]], p.src)}
+        ${weak ? (lid ? `<p class="muted small">Seulement : <b>${esc(lid.title)}</b> · <button class="link" data-a="pdfAllWeak">tous mes mots ratés</button></p>` : '') : picker()}</section>
+      <section class="panel"><h2 class="step"><i>2</i>Quoi ?</h2><div class="wchips">${PCAT_KEYS.map(k => {
+        const n = cnt(k);
+        return `<button class="wchip ${p.cats.includes(k) ? 'on' : ''} ${n ? '' : 'empty'}" data-a="pdfCat" data-k="${k}">${ico(CAT_ICON[k])}<b>${esc(PCAT[k].t)}</b><small>${n} mot${n > 1 ? 's' : ''}</small><i class="tick">${ico('check')}</i></button>`;
+      }).join('')}</div><p class="muted small">Prépositions : le verbe et son sens sont écrits, il faut trouver la préposition.</p></section>
+      <section class="panel"><h2 class="step"><i>3</i>Type de fiche</h2>
+        ${seg('pdfOpt', 'kind', [['rev', 'Révision (avec les réponses)'], ['test', 'Contrôle (à compléter)']], p.kind)}
+        ${p.kind === 'test' ? `<h3>Corrigé</h3>${seg('pdfOpt', 'key', [[true, 'À la fin, sur une page à part'], [false, 'Sans corrigé']], p.key)}` : ''}
+        <h3>Ordre des mots</h3>${seg('pdfOpt', 'order', [['book', 'Ordre du livre'], ['random', 'Aléatoire'], ...(weak ? [['err', 'Les plus ratés d’abord']] : [])], weak || p.order !== 'err' ? p.order : 'book')}</section>
+      <div class="cta-bar"><div class="cta-info"><b>${total}</b> ligne${total > 1 ? 's' : ''}<small>${p.kind === 'test' ? 'Contrôle' : 'Révision'}</small></div>
+        <button class="btn primary lg" data-a="pdfGo" ${total ? '' : 'disabled'}>${ico('download')}Télécharger</button></div>`;
+  };
+
   VIEWS.words = () => {
     if (V.lesson && LIB.lessons[V.lesson]) return lessonView();
     const decks = centerDecks(), base = decks.filter(d => !d.user), mine = decks.filter(d => d.user);
@@ -1875,7 +1920,11 @@
       go('flash', { mode: 'cram', q: list, i: 0, flip: false, n: 0, xp: 0, total: list.length, known: 0, unknown: 0, seen: {} });
     },
     weakDrill: b => startDrill(weakOf(b.dataset.id), Object.keys(Engine.DRILL)),
-    weakPdf: b => weakPdf(b.dataset.id, b),
+    pdfOpen: b => { S().pdf.src = b.dataset.src || 'weak'; if (S().pdf.src !== 'weak' && S().pdf.order === 'err') S().pdf.order = 'book'; Store.save(); go('pdf', { lid: b.dataset.id || '' }); },
+    pdfOpt: b => { S().pdf[b.dataset.k] = parseV(b.dataset.v); if (S().pdf.src !== 'weak' && S().pdf.order === 'err') S().pdf.order = 'book'; Store.save(); render(); },
+    pdfCat: b => { const c = S().pdf.cats, k = b.dataset.k, i = c.indexOf(k); if (i >= 0) c.splice(i, 1); else c.push(k); Store.save(); render(); },
+    pdfAllWeak: () => { V.lid = ''; render(); },
+    pdfGo: b => pdfDownload(b),
     weakDone: b => { Store.clearWeak(b.dataset.id); FX.sound.ok(); render(); },
     myWeakTog: b => { const x = S().live.wx = S().live.wx || [], id = b.dataset.id, i = x.indexOf(id); if (i >= 0) x.splice(i, 1); else x.push(id); Store.save(); FX.sound.tap(); render(); pushMyWeak(true); },
     togWeak: b => { const id = b.dataset.id; WOPEN.has(id) ? WOPEN.delete(id) : WOPEN.add(id); FX.sound.tap(); render(); },

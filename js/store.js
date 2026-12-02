@@ -10,7 +10,8 @@ const Store = (() => {
     rev: { mode: 'flip', which: 'due', order: 'random', dir: 'both', n: 20, ans: 'type', what: { tr: true, conj: true, pl: true, ant: false, syn: false, prep: false } },
     game: { what: { tr: true, conj: true, pl: true, ant: true, syn: true, prep: true }, dur: 15, choices: 4, n: 10, speed: 'normal' },
     live: { n: 10, parts: 'mix', mode: 'qcm', time: 30, adv: 'auto', which: 'all', order: 'random', dir: 'both', what: { tr: true, conj: true, pl: true, ant: false, syn: false, prep: false } },
-    paper: { sections: ['tr', 'conj', 'pl', 'antsyn', 'prep', 'sent'], size: 8, mode: 'type', timer: 0, order: 'random' },
+    pdf: { src: 'sel', cats: ['ant'], kind: 'rev', order: 'book', key: true },
+    paper: { sections: ['tr', 'conj', 'pl', 'ant', 'syn', 'prep', 'sent'], size: 8, mode: 'type', timer: 0, order: 'random' },
     exams: [],
     sel: [], cards: {}, items: {}, edits: {}, hidden: {}, custom: {}, decks: [],
     xp: 0, days: {}, best: { rush: 0, tf: 0, rain: 0, anagram: 0 }, newLog: {}, duels: [],
@@ -34,6 +35,9 @@ const Store = (() => {
     s.live = Object.assign(defaults().live, (raw || {}).live || {});
     s.live.what = Object.assign(defaults().live.what, ((raw || {}).live || {}).what || {});
     s.paper = Object.assign(defaults().paper, (raw || {}).paper || {});
+    // anciennes copies : « contraires et synonymes » devient deux parties séparées
+    if (s.paper.sections.includes('antsyn')) s.paper.sections = s.paper.sections.flatMap(k => (k === 'antsyn' ? ['ant', 'syn'] : [k]));
+    s.pdf = Object.assign(defaults().pdf, (raw || {}).pdf || {});
     s.exams = (raw || {}).exams || [];
     s.best = Object.assign(defaults().best, (raw || {}).best || {});
     delete s.best.match;
