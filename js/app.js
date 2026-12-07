@@ -1115,7 +1115,13 @@
           const res = Object.fromEntries(q.hidden.map(f => [f, a.ok ? true : a.f ? !!a.f[f] : false]));
           recQ(q, res); if (!a.ok) noteMissed(q.item.id, q.hidden.filter(f => !res[f]));
         }
-        if (a.d && !V.recD.has(key + ':' + a.d)) { V.recD.add(key + ':' + a.d); Store.rate(q.item.id, a.d, !!a.ok); }
+      }
+    }
+    if (data.state !== 'lobby' && V.qs) {
+      const meP = data.players[Cloud.uid()]; V.recD = V.recD || new Set();
+      for (const [k, a] of Object.entries((meP && meP.ans) || {})) {
+        const key = V.code + ':' + st.seed + ':' + k, q = V.qs[k];
+        if (q && a.d && !V.recD.has(key + ':' + a.d)) { V.recD.add(key + ':' + a.d); Store.rate(q.item.id, a.d, !!a.ok); }
       }
     }
     if (data.state === 'playing') {
@@ -1233,7 +1239,8 @@
       const last = V.qi + 1 >= V.qs.length;
       return `${quit}${head}${pauseBox}${card}
         ${reveal ? `<div class="reveal">${res(m, myA)}${o ? res(o, oA) : ''}
-            ${rateRow(q.item.id, myA.ok, 'rate', undefined, 'Pour toi, c’était :')}
+            ${o && oA ? rateRow(q.item.id, oA.ok, 'oppRate', oA.d || null, `Pour ${esc(o.name)}, c’était :`).replace(/data-a="oppRate"/g, `data-a="oppRate" data-qi="${V.qi}"`) : ''}
+            ${myA.d ? `<p class="muted small center">${o ? esc(o.name) : 'Ton binôme'} a noté ta réponse : <span class="dtag d${myA.d}">${esc(diffName(myA.d))}</span></p>` : ''}
             ${q.item.ex ? `<div class="ex">${ar(q.item.ex)}</div>` : ''}
             ${manual ? `<button class="btn primary lg wide" data-a="liveNext" ${V.paused ? 'disabled' : ''}>${last ? 'Voir les résultats' : 'Question suivante'} ${ico('arrow')}</button><p class="muted small center">Le premier qui clique fait passer les deux joueurs.</p>`
               : `<p class="muted small center">${V.paused ? 'En pause : prenez le temps d\'en discuter.' : 'Question suivante dans un instant… (Pause pour en discuter)'}</p>`}</div>`
@@ -1315,6 +1322,16 @@
         <div class="cfs">${q.hidden.map(f => { const ok = caseOk(a, f), said = a && a.v && a.v[f] ? a.v[f][0] : ''; return `<div class="cf ${ok ? 'ok' : 'ko'}">${flabel(f)}${ok ? ico('check') + val(f, it[f], 'md') : `${said ? `<s>${val(f, said)}</s>` : `<span class="muted small">${a ? (a.to ? 'temps écoulé' : 'faux') : 'pas de réponse'}</span>`}${ico('arrow')}${val(f, it[f], 'md')}`}</div>`; }).join('')}</div>
         ${a && a.d ? `<small class="muted">Difficulté notée : <span class="dtag d${a.d}">${esc(diffName(a.d))}</span></small>` : ''}</div></div>`; }).join('')}</section>`;
   }
+  // après la partie : chacun note la difficulté de chaque réponse de l'autre (raté ou réussi)
+  function oppRatePanel(r) {
+    const o = opp(); if (!o || !V.qs) return '';
+    const rows = V.qs.map((q, i) => ({ q, i, a: (o.ans || {})[i] })).filter(x => x.a);
+    if (!rows.length) return '';
+    const mineD = Object.values((mine() || {}).ans || {}).filter(a => a.d).length;
+    return `<section class="panel left mdet"><h2>${ico('star')} Noter les réponses de ${esc(o.name)}</h2><p class="muted small">Pour chaque mot, dis si c'était facile, bon, difficile ou très difficile pour ${esc(o.name)}. Ses notes arrivent dans son « À revoir » (filtre par difficulté) et ses statistiques. ${mineD ? `<b>${esc(o.name)} a noté ${mineD} de tes réponses.</b>` : ''}</p>
+      ${rows.map(({ q, i, a }) => { const it = q.item; return `<div class="cq ${a.ok ? 'ok' : 'ko'}"><div class="cqb"><div class="cg">${val(q.given, it[q.given], 'md')} ${ico('arrow')} ${q.hidden.map(f => val(f, it[f], 'md')).join(' · ')} <small class="muted">${a.ok ? 'réussi' : 'raté'}</small></div>
+        ${rateRow(it.id, a.ok, 'oppRate', a.d || null, '').replace(/data-a="oppRate"/g, `data-a="oppRate" data-qi="${i}"`)}</div></div>`; }).join('')}</section>`;
+  }
   function liveResult(r) {
     const m = mine(), o = opp(), n = V.qs ? V.qs.length : r.settings.n;
     const missed = liveMissed(r);
@@ -1341,7 +1358,7 @@
         ${r.settings.mode === 'oral' ? '' : `<tr><td>${r.settings.mode === 'speed' ? 'Temps moyen (réponses justes)' : 'Temps moyen'}</td><td>${(sm.t / 1000).toFixed(1)} s</td><td>${so ? (so.t / 1000).toFixed(1) + ' s' : ''}</td></tr>`}
         <tr><td>Questions</td><td class="bits">${bits(m)}</td><td class="bits">${o ? bits(o) : ''}</td></tr></table>
       ${rv ? `<p class="h2h">Bilan contre ${esc(o.name)} : <b class="w">${rv.w} victoire${rv.w > 1 ? 's' : ''}</b> · <b class="d">${rv.d} nul${rv.d > 1 ? 's' : ''}</b> · <b class="l">${rv.l} défaite${rv.l > 1 ? 's' : ''}</b></p>` : ''}
-      ${missDetail(r)}${missedPanel(missed, 'Mes mots ratés')}
+      ${missDetail(r)}${oppRatePanel(r)}${missedPanel(missed, 'Mes mots ratés')}
       <div class="col">${isHost() ? `<button class="btn primary lg" data-a="liveRematch">Revanche</button>` : `<div class="waiting">L'hôte peut lancer une revanche</div>`}
         <button class="btn ghost" data-a="liveQuit">Quitter la salle</button></div></div>`;
   }
@@ -2086,6 +2103,7 @@
       if (a) Cloud.rate(V.code, V.qi, roles.ans, l).catch(e => toast(e.message)); else { V.oralD = V.oralD === l ? null : l; render(); }
       FX.sound.tap();
     },
+    oppRate: b => { const o = opp(); if (!V.room || !o) return; Cloud.rate(V.code, +b.dataset.qi, o.id, +b.dataset.l).catch(e => toast(e.message)); FX.sound.tap(); },
     rate: b => { const id = b.dataset.id, l = +b.dataset.l; V.rated = V.rated || {}; V.rated[id] = l; Store.rate(id, l, b.dataset.ok === '' ? null : b.dataset.ok === '1'); FX.sound.tap(); render(); },
     oralJudge: b => {
       if (!V.room || V.judging === V.qi) return;
