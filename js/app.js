@@ -1146,7 +1146,7 @@
       }
     }
     if (data.state === 'playing') {
-      if (V.qi !== data.qi) { V.qi = data.qi; V.t0 = Date.now(); V.pick = {}; V.cur = null; V.sent = false; V.paused = null; V.oppSeen = null; V.marks = {}; V.oralD = null; }
+      if (V.qi !== data.qi) { V.qi = data.qi; V.t0 = Date.now(); V.pick = {}; V.cur = null; V.sent = false; V.paused = null; V.oppSeen = null; V.marks = {}; V.oralD = null; V.judging = null; }
       const op = opp();
       if (op && op.ans && op.ans[data.qi] && V.oppSeen !== data.qi) { V.oppSeen = data.qi; if (!V.sent) { FX.sound.tap(); FX.buzz(30); } }
       // pause : le chrono est figé pour les deux joueurs
@@ -1163,7 +1163,7 @@
         later(() => { if (V.room && !V.room.paused && V.room.qi === qi) Cloud.advanceFrom(V.code, qi, V.qs.length).catch(console.warn); else V.advFor = null; }, st.mode === 'speed' ? 700 : isOral(st.mode) ? 1500 : 5000);
       }
     }
-    if (data.state === 'lobby') { later(() => pushMyWeak(false), 0); V.qs = null; V.qi = null; V.recorded = false; V.advFor = null; V.revealFor = null; V.paused = null; V.celebrated = false; }
+    if (data.state === 'lobby') { later(() => pushMyWeak(false), 0); V.qs = null; V.qi = null; V.recorded = false; V.advFor = null; V.revealFor = null; V.paused = null; V.celebrated = false; V.judging = null; }
     if (data.state === 'done') recordLive(data);
     render();
   }
@@ -2237,12 +2237,12 @@
     oppRate: b => { const o = opp(); if (!V.room || !o) return; Cloud.rate(V.code, +b.dataset.qi, o.id, +b.dataset.l).catch(e => toast(e.message)); FX.sound.tap(); },
     rate: b => { const id = b.dataset.id, l = +b.dataset.l; V.rated = V.rated || {}; V.rated[id] = l; Store.rate(id, l, b.dataset.ok === '' ? null : b.dataset.ok === '1'); FX.sound.tap(); render(); },
     oralJudge: b => {
-      if (!V.room || V.judging === V.qi) return;
+      if (!V.room || V.judging === V.qi + ':' + V.room.qAt) return;
       if (V.paused) return;
       const ok = b.dataset.v === '1', roles = oralRoles(V.room, V.qi), q = V.qs[V.qi];
       const speed = V.room.settings.mode === 'speed', ms = speed ? Date.now() - V.t0 : 0;
       const pts = ok ? 100 + (speed ? Math.round(100 * Math.max(0, 1 - ms / SPEED_REF)) : 0) : 0;
-      V.judging = V.qi;
+      V.judging = V.qi + ':' + V.room.qAt;
       const mk = V.marks || {}, anyBad = q.hidden.some(f => mk[f] === false);
       const fr = Object.fromEntries(q.hidden.map(f => [f, ok ? 1 : anyBad ? (mk[f] === false ? 0 : 1) : 0]));
       const pay = { ok, n: Object.values(fr).filter(Boolean).length, pts, ms, oral: true, f: fr };
