@@ -948,16 +948,18 @@
   function myWeak() {
     const x = new Set(S().live.wx || []);
     const wr = S().live.wr || 'miss', wd = S().live.wd || 0, seen = new Set(), src = [];
-    for (const d of LIB.decks.filter(d => !d.user)) for (const l of d.lessons) {
+    dWhoOverride = wr === 'given' ? 'opp' : 'me';
+    try { for (const d of LIB.decks.filter(d => !d.user)) for (const l of d.lessons) {
       const a = l.items.filter(it => {
         if (seen.has(it.id)) return false;
+        if (wr === 'given') return duelPass(it, wd, 'all');
         if (wr === 'dmiss') return duelPass(it, wd, 'miss');
         if (wr === 'ok' && lastRec(it.id)) return duelPass(it, wd, 'ok');
         const ok = wr === 'ok' ? !!dLvl(it.id) && !(Engine.weakScore(it) > 0) && !Store.duelWeak(it.id).length : Engine.weakScore(it) > 0;
         return ok && (!wd || dLvl(it.id) === wd);
       });
       a.forEach(it => seen.add(it.id)); if (a.length) src.push({ d, l, items: a });
-    }
+    } } finally { dWhoOverride = null; }
     const groups = src.map(g => Object.assign({ on: !x.has(g.l.id) }, g));
     const on = groups.filter(g => g.on);
     return { groups, ids: [...new Set(on.flatMap(g => g.items.map(it => it.id)))], l: on.map(g => g.l.id) };
@@ -983,12 +985,12 @@
     const w = myWeak(), o = r && opp(), ow = o && o.weak;
     const both = r ? new Set([...w.ids, ...((ow && ow.ids) || [])]).size : w.ids.length;
     return `<section class="panel missed"><h2>${ico('target', 'red')} Tes mots ratés pour ce duel</h2>
-      <h3>Quels mots ?</h3>${seg('weakOpt', 'wr', [['miss', 'Mes ratés (partout)'], ['dmiss', 'Mes ratés en duel'], ['ok', 'Réussis mais notés']], S().live.wr || 'miss')}
+      <h3>Quels mots ?</h3>${seg('weakOpt', 'wr', [['miss', 'Mes ratés (partout)'], ['dmiss', 'Mes ratés en duel'], ['ok', 'Réussis mais notés'], ['given', 'Notés pour mon binôme']], S().live.wr || 'miss')}
       <h3>Difficulté notée</h3>${seg('weakOpt', 'wd', [[0, 'Toutes'], ...DIFF.map(([k, t]) => [k, t])], S().live.wd || 0)}
       <p class="muted small">Exemple : « Mes ratés » + « Très difficile » = seulement tes ratés très difficiles. « Réussis mais notés » + « Difficile » = ce que tu sais mais qui reste dur.</p>
       ${w.groups.length ? `<p class="muted small">Décoche les textes que tu ne veux pas mettre dans la partie.</p>
         <div class="pchips">${w.groups.map(g => `<button class="pchip ${g.on ? 'on' : ''}" data-a="myWeakTog" data-id="${esc(g.l.id)}"><span>${esc(g.l.title)}</span><small>${g.items.length}</small></button>`).join('')}</div>`
-        : '<p class="notice">Ce compte n’a encore aucun mot raté. Chaque compte a sa propre liste : les mots ratés avec ce compte (en révision, à l’examen, dans les jeux ou en duel) apparaîtront ici et dans l’onglet « À revoir ».</p>'}
+        : Object.keys(S().dstat || {}).length || Object.keys(S().dgiven || {}).length || Object.keys(S().diff || {}).length ? `<p class="notice">Aucun mot pour toi avec ces choix. Change « Quels mots ? » ou « Difficulté notée ». Les mots que tu as notés en interrogeant ton binôme sont dans « Notés pour mon binôme ».</p>` : '<p class="notice">Ce compte n’a encore aucun mot raté. Chaque compte a sa propre liste : les mots ratés avec ce compte (en révision, à l’examen, dans les jeux ou en duel) apparaîtront ici et dans l’onglet « À revoir ».</p>'}
       <p class="small"><b>Toi : ${w.ids.length}</b>${r ? ` · ${o ? `<b>${esc(o.name)} : ${ow ? ow.ids.length : '…'}</b>` : 'en attente de ton binôme'} · <b>Ensemble : ${both} mots</b>` : ''}</p></section>`;
   }
   function liveCardList(st) {
@@ -1463,7 +1465,8 @@
   const dLvl = id => ((S().dstat || {})[id] || {}).d || (S().diff[id] || {}).l || 0;
   const dTag = id => { const l = dLvl(id); return l ? `<span class="dtag d${l}">${esc(diffName(l))}</span>` : ''; };
   // filtre du duel : difficulté (notée par l'adversaire, sinon par toi) + résultat en duel
-  const forOpp = () => S().live.dwho === 'opp';
+  let dWhoOverride = null;
+  const forOpp = () => (dWhoOverride || S().live.dwho) === 'opp';
   const dSrc = () => (forOpp() ? S().dgiven : S().dstat) || {};
   const lastRec = id => { const r = (dSrc()[id] || {}).r; return r && r.length ? r[r.length - 1] : null; };
   const recL = e => { if (forOpp()) return e[2]; const by = S().live.dby || 'any'; return by === 's' ? e[3] : by === 'd' ? e[2] : e[3] || e[2]; };
