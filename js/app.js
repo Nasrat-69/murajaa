@@ -1263,7 +1263,7 @@
       return `${quit}${head}${pauseBox}${card}
         ${reveal ? `<div class="reveal">${res(m, myA)}${o ? res(o, oA) : ''}
             ${o && oA ? rateRow(q.item.id, oA.ok, 'oppRate', oA.d || (oA.ok ? null : 3), `Pour ${esc(o.name)}, c’était :`).replace(/data-a="oppRate"/g, `data-a="oppRate" data-qi="${V.qi}"`) : ''}
-            ${rateRow(q.item.id, myA.ok, 'selfRate', myA.s || null, `${myA.ok ? 'Juste' : 'Faux'} · pour toi, c’était :`)}
+            ${rateBig('selfRate', myA.ok, myA.s, `${myA.ok ? 'Juste' : 'Faux'}, et pour toi c’était :`)}
             ${myA.d ? `<p class="muted small center">${o ? esc(o.name) : 'Ton binôme'} a noté ta réponse : <span class="dtag d${myA.d}">${esc(diffName(myA.d))}</span></p>` : ''}
             ${q.item.ex ? `<div class="ex">${ar(q.item.ex)}</div>` : ''}
             ${manual ? `<button class="btn primary lg wide" data-a="liveNext" ${V.paused ? 'disabled' : ''}>${last ? 'Voir les résultats' : 'Question suivante'} ${ico('arrow')}</button><p class="muted small center">Le premier qui clique fait passer les deux joueurs.</p>`
@@ -1281,6 +1281,8 @@
       return `<span class="pt ${on ? 'on' : ''} ${done === p.n ? 'full' : ''}"><b>${i + 1}</b><span>${esc(CATS[p.c].label)}</span><small>${done}/${p.n}</small></span>`; }).join('')}</div>`;
   }
   // 1) Juste ou Faux  2) chacun note la difficulté : celui qui interroge et celui qui répond
+  // les 4 grosses touches de couleur (même design qu'avant) pour noter la difficulté
+  const rateBig = (act, ok, cur, label) => `<div class="jok ${cur ? 'has' : ''}"><small>${label}</small><div class="jrow">${DIFF.map(([l, t, cl]) => `<button class="btn lg rt ${cl} ${cur === l ? 'on' : ''}" data-a="${act}" data-l="${l}">${ico(ok ? 'check' : 'x')}${t}</button>`).join('')}</div></div>`;
   const judgeBtns = (dis = '') => `<button class="btn lg success" data-a="oralJudge" data-v="1" ${dis}>${ico('check')}Juste</button><button class="btn lg danger" data-a="oralJudge" data-v="0" ${dis}>${ico('x')}Faux</button>`;
   function liveOral(r, quit) {
     const st = r.settings, q = V.qs[V.qi], it = q.item, roles = oralRoles(r, V.qi);
@@ -1296,8 +1298,8 @@
     const nBad = q.hidden.filter(f => mk[f] === false).length;
     const verdict = a => `<b class="vd ${a.ok ? 'ok' : 'ko'}">${a.ok ? ico('check') + 'Juste' : ico('x') + 'Faux'}</b>`;
     const rateBox = a => (asking
-      ? `${rateRow(it.id, a.ok, 'oralRate', a.d || null, `Pour ${name(roles.ans)}, c’était :`)}<p class="muted small center">${a.s ? `${name(roles.ans)} s’est noté : <span class="dtag d${a.s}">${esc(diffName(a.s))}</span>` : `${name(roles.ans)} se note aussi…`}</p>`
-      : `${rateRow(it.id, a.ok, 'selfRate', a.s || null, `Pour toi, c’était :`)}<p class="muted small center">${a.d ? `${name(roles.ask)} t’a noté : <span class="dtag d${a.d}">${esc(diffName(a.d))}</span>` : `${name(roles.ask)} te note aussi…`}</p>`);
+      ? `${rateBig('oralRate', a.ok, a.d, `${a.ok ? 'Juste' : 'Faux'}, et pour ${name(roles.ans)} c’était :`)}<p class="muted small center">${a.s ? `${name(roles.ans)} s’est noté : <span class="dtag d${a.s}">${esc(diffName(a.s))}</span>` : `${name(roles.ans)} se note aussi…`}</p>`
+      : `${rateBig('selfRate', a.ok, a.s, `${a.ok ? 'Juste' : 'Faux'}, et pour toi c’était :`)}<p class="muted small center">${a.d ? `${name(roles.ask)} t’a noté : <span class="dtag d${a.d}">${esc(diffName(a.d))}</span>` : `${name(roles.ask)} te note aussi…`}</p>`);
     const waitRate = a => (a.d && a.s ? '' : (asking ? a.d : a.s) ? `<p class="muted small center">En attente de la note de ${name(asking ? roles.ans : roles.ask)}… <button class="link" data-a="liveNext">Passer</button></p>` : '');
     const card = `<div class="qcard ${a ? (a.ok ? 'pulse-ok' : 'shake') : ''}"><div class="given">${givenLabel(q.given)}<div class="gval">${val(q.given, it[q.given], 'xxl')}</div>
       ${prepSens(q, it)}</div><div class="holes">${holes}</div></div>`;
@@ -1307,13 +1309,13 @@
       const pauseBox = V.paused ? `<div class="pausebox">${ico('pause')}<div><b>Partie en pause</b><small>Le chrono est arrêté pour vous deux.</small></div><button class="btn primary" data-a="liveResume">${ico('play')}Reprendre</button></div>` : '';
       const inRound = V.qi + 1 - roles.start, roundN = roles.end - roles.start;
       const head = `${scoreboard(r)}${turn}<div class="livebar"><span class="cnt">Manche ${roles.idx + 1}/${roles.nRounds} · mot ${inRound}/${roundN}</span><span class="role ${asking ? 'ask' : 'ans'}">${role}</span><span class="timer chrono ${V.paused ? 'paused' : ''}">${ico(V.paused ? 'pause' : 'clock')}<b id="lt">${fmtChrono(roundElapsed(r))}</b></span></div>`;
-      const res = a ? `<div class="reveal"><div class="rr ${a.ok ? 'ok' : 'ko'}">${avatar(ansP)}<b>${name(roles.ans)}</b><span>${a.ok ? `juste · ${(a.ms / 1000).toFixed(1)} s` : 'faux'}</span><em>+${a.pts}</em></div>${verdict(a)}${rateBox(a)}${waitRate(a)}</div>`
+      const res = a ? `<div class="reveal"><div class="rr ${a.ok ? 'ok' : 'ko'}">${avatar(ansP)}<b>${name(roles.ans)}</b><span>${a.ok ? `juste · ${(a.ms / 1000).toFixed(1)} s` : 'faux'}</span><em>+${a.pts}</em></div>${rateBox(a)}${waitRate(a)}</div>`
         : asking ? `<div class="judge top">${judgeBtns(V.paused ? 'disabled' : '')}</div>`
         : `<div class="waiting">${avatar(r.players[roles.ask] || {})}<span>Vite ! ${name(roles.ask)} valide ta réponse</span><span class="dots"><i></i><i></i><i></i></span></div>`;
       return `${quit}${head}${pauseBox}${asking ? res : ''}<div class="${V.paused ? 'frozen' : ''}">${card}</div>${asking ? '' : res}`;
     }
     if (a) ctl = `<div class="reveal"><div class="rr ${a.ok ? 'ok' : 'ko'}">${avatar(ansP)}<b>${name(roles.ans)}</b><span>${a.ok ? 'juste' : multi && a.f ? q.hidden.filter(f => !a.f[f]).map(FLAB).join(', ') + ' faux' : 'faux'}</span><em>+${a.pts}</em></div>
-        ${verdict(a)}${rateBox(a)}${st.adv === 'manual' ? '' : waitRate(a)}
+        ${rateBox(a)}${st.adv === 'manual' ? '' : waitRate(a)}
         ${(q.hidden.includes('prep') ? it.prepEx : it.ex) ? `<div class="ex">${ar(q.hidden.includes('prep') ? it.prepEx : it.ex)}</div>` : ''}
         ${st.adv === 'manual' ? `<button class="btn primary lg wide" data-a="liveNext">${last ? 'Voir les résultats' : 'Question suivante'} ${ico('arrow')}</button><p class="muted small center">Le premier qui clique fait passer les deux joueurs.</p>` : a.d && a.s ? '<p class="muted small center">Question suivante dans un instant…</p>' : ''}</div>`;
     else if (asking) ctl = V.shown === V.qi

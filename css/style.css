@@ -895,6 +895,7 @@ body.call-on .main { padding-bottom: 340px; }
 .mxh{display:flex;flex-direction:column;align-items:flex-start;padding:8px 10px;border-radius:12px;border:2px solid transparent;background:none;color:inherit;font-weight:700;cursor:pointer}.mxh.ok{color:var(--good)}.mxh.miss{color:var(--bad)}.mxh small{opacity:.7;font-weight:500}.mxh.on{border-color:currentColor}
 .mxg{min-width:120px}.mxbar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:rgba(127,127,127,.15)}.mxbar b{display:block}.mxbar b.easy{background:var(--primary)}.mxbar b.good{background:var(--good)}.mxbar b.hard{background:var(--hard)}.mxbar b.bad{background:var(--bad)}.mxbar b.none{background:rgba(127,127,127,.5)}
 @media (max-width:520px){.mxg{display:none}}
+.reveal .jok{margin:12px 0 4px}.jok.has .jrow .btn:not(.on){opacity:.4}.jok .jrow .btn.on{box-shadow:0 0 0 3px rgba(255,255,255,.55),0 0 0 6px var(--rc);transform:scale(1.03)}
 @media print {
   @page { margin: 10mm; }
   body.printing > *:not(#printArea) { display: none !important; }
