@@ -137,6 +137,8 @@ const Cloud = (() => {
   // lecture directe sur le serveur : filet de sécurité si l'écoute en temps réel se fige
   const fetchRoom = c => room(c).get({ source: 'server' }).then(s => (s.exists ? s.data() : null));
   // mode oral : celui qui interroge note la réponse de l'autre
+  // difficulté notée par celui qui interroge, ajoutée à la réponse de l'autre joueur
+  const rate = (c, qi, target, l) => room(c).update({ ['players.' + target + '.ans.' + qi + '.d']: l });
   const judge = (c, qi, target, a) => room(c).update({ ['players.' + target + '.ans.' + qi]: a, ['players.' + target + '.score']: FV().increment(a.pts || 0) });
   const startRoom = c => room(c).update({ state: 'playing', qi: 0, qAt: Date.now() });
   const advance = (c, qi, n) => room(c).update(qi >= n ? { state: 'done', qi } : { qi, qAt: Date.now() });
@@ -184,7 +186,7 @@ const Cloud = (() => {
 
   return {
     st, init, signIn, signOut, pull, pushNow, profiles, uid,
-    createRoom, joinRoom, watchRoom, fetchRoom, judge, updateSettings, startRoom, advance, answer, leaveRoom, rematch,
+    createRoom, joinRoom, watchRoom, fetchRoom, judge, rate, updateSettings, startRoom, advance, answer, leaveRoom, rematch,
     advanceFrom, pause, resume, setCall, setWeak, rtc, arrayUnion, share, getShared, isAdmin, saveBase, get base() { return base; },
     on: f => { subs.add(f); return () => subs.delete(f); }
   };

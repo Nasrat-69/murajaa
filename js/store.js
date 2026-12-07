@@ -15,7 +15,8 @@ const Store = (() => {
     exams: [],
     sel: [], cards: {}, items: {}, edits: {}, hidden: {}, custom: {}, decks: [],
     xp: 0, days: {}, best: { rush: 0, tf: 0, rain: 0, anagram: 0 }, newLog: {}, duels: [],
-    rivals: {}, liveDone: []
+    rivals: {}, liveDone: [],
+    fstat: {}, diff: {}, cdays: {}, sheet: null, trans: {}
   });
   let S = defaults();
   let onSave = null;
@@ -67,6 +68,17 @@ const Store = (() => {
     }
     for (const [k, v] of Object.entries(older.best || {})) m.best[k] = Math.max(m.best[k] || 0, v || 0);
     for (const [k, v] of Object.entries(older.rivals || {})) if (!m.rivals[k] || (v.at || 0) > (m.rivals[k].at || 0)) m.rivals[k] = v;
+    // résultats par partie du mot, difficulté notée, courbes par catégorie
+    for (const [k, o] of Object.entries(older.fstat || {})) {
+      const n = (m.fstat[k] = m.fstat[k] || {});
+      for (const [f, r] of Object.entries(o)) { const x = n[f]; n[f] = !x ? r : Object.assign({}, (r.at || 0) > (x.at || 0) ? r : x, { ok: Math.max(x.ok, r.ok), err: Math.max(x.err, r.err) }); }
+    }
+    for (const [k, r] of Object.entries(older.diff || {})) if (!m.diff[k] || (r.at || 0) > (m.diff[k].at || 0)) m.diff[k] = r;
+    for (const [d, o] of Object.entries(older.cdays || {})) {
+      const n = (m.cdays[d] = m.cdays[d] || {});
+      for (const [c, v] of Object.entries(o)) { const x = n[c] || [0, 0]; n[c] = [Math.max(x[0], v[0]), Math.max(x[1], v[1])]; }
+    }
+    for (const [k, v] of Object.entries(older.trans || {})) if (!m.trans[k] || (v.at || 0) > (m.trans[k].at || 0)) m.trans[k] = v;
     m.liveDone = [...new Set([...(m.liveDone || []), ...(older.liveDone || [])])].slice(-200);
     const ex = {}; [...(older.exams || []), ...(m.exams || [])].forEach(e => { ex[e.at] = e; });
     m.exams = Object.values(ex).sort((a, b) => a.at - b.at).slice(-100);
@@ -139,7 +151,34 @@ const Store = (() => {
   // « À revoir » / « Difficile » : le mot va dans la liste des mots difficiles
   function markHard(itemId) { const r = (S.items[itemId] = S.items[itemId] || { ok: 0, err: 0 }); r.err++; save(); }
   // « je le sais maintenant » : le mot sort de la liste des mots à revoir
-  function clearWeak(itemId) { const r = S.items[itemId]; if (r) { r.ok = Math.max(r.ok, r.err * 2); save(); } }
+  function clearWeak(itemId) {
+    const r = S.items[itemId]; if (r) r.ok = Math.max(r.ok, r.err * 2);
+    for (const x of Object.values(S.fstat[itemId] || {})) { x.ok = Math.max(x.ok, x.err * 2); x.last = 1; }
+    save();
+  }
+  /* ---- résultat de CHAQUE partie du mot : passé, présent, impératif, masdar, pluriel, contraire… ---- */
+  // catégorie d'une case (pour les courbes) : le masdar a la sienne
+  const FCAT = (f, given) => (f === 'masdar' ? 'ms' : f === 'mud' || f === 'amr' ? 'conj' : f === 'madi' ? (given === 'fr' ? 'tr' : 'conj') : ['pl', 'ant', 'syn', 'prep'].includes(f) ? f : 'tr');
+  function answerF(itemId, f, ok, given) {
+    const o = (S.fstat[itemId] = S.fstat[itemId] || {}), r = (o[f] = o[f] || { ok: 0, err: 0 });
+    if (ok) r.ok++; else r.err++;
+    r.last = ok ? 1 : 0; r.at = Date.now();
+    const d = (S.cdays[today()] = S.cdays[today()] || {}), c = FCAT(f, given), x = (d[c] = d[c] || [0, 0]);
+    x[ok ? 0 : 1]++;
+    if (['madi', 'mud', 'amr', 'masdar'].includes(f) && c !== 'tr') { const y = (d['f_' + f] = d['f_' + f] || [0, 0]); y[ok ? 0 : 1]++; }
+    save();
+  }
+  // cases encore ratées d'un mot (raté la dernière fois, ou plus souvent raté que réussi)
+  function weakFields(itemId) {
+    return Object.entries(S.fstat[itemId] || {}).filter(([, r]) => r.err > 0 && (r.last === 0 || r.err - r.ok * 0.5 > 0)).map(([f]) => f);
+  }
+  /* ---- difficulté notée : 1 facile · 2 bon · 3 difficile · 4 très difficile ---- */
+  function rate(itemId, l, ok) {
+    const now = Date.now(), r = Object.assign({ h: [] }, S.diff[itemId]);
+    if (ok != null) r.ok = ok ? 1 : 0;
+    r.h = [...(r.h || []), [now, l, r.ok ?? null]].slice(-20); r.l = l; r.at = now;
+    S.diff[itemId] = r; save();
+  }
   function markOk(itemId) { const r = (S.items[itemId] = S.items[itemId] || { ok: 0, err: 0 }); r.ok++; save(); }
   function answer(itemId, ok) {
     const r = (S.items[itemId] = S.items[itemId] || { ok: 0, err: 0 });
@@ -155,6 +194,6 @@ const Store = (() => {
   load();
   return {
     get S() { return S; }, set S(v) { S = v; }, set onSave(f) { onSave = f; },
-    save, saveNow, load, defaults, normalize, merge, replace, today, addXP, streak, bestStreak, level, newToday, grade, preview, answer, markHard, markOk, clearWeak, KEY
+    save, saveNow, load, defaults, normalize, merge, replace, today, addXP, streak, bestStreak, level, newToday, grade, preview, answer, markHard, markOk, clearWeak, answerF, weakFields, rate, FCAT, KEY
   };
 })();

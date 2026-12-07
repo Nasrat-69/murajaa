@@ -828,6 +828,57 @@ body.call-on .main { padding-bottom: 340px; }
 .pdfsheet .ps-kl .aw { font-size: 16px; line-height: 1.5; color: var(--sc); }
 .pdfsheet .ps-kl s { text-decoration: none; color: #d1d5db; }
 .pdfsheet .ps-foot { text-align: center; color: #9ca3af; font-size: 10px; margin-top: 6px; }
+/* ===== Difficulté notée, cases ratées, courbes ===== */
+.rate { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 10px 0 4px; }
+.rate > small { color: var(--muted); font-weight: 600; }
+.rts { display: flex; flex-wrap: wrap; gap: 6px; }
+.rt { border: 1.5px solid var(--line-2); background: var(--surface); border-radius: 999px; padding: .28em .8em; font-weight: 700; font-size: .8rem; transition: all .15s; }
+.rt.easy { --rc: var(--primary); } .rt.good { --rc: var(--good); } .rt.hard { --rc: var(--hard); } .rt.bad { --rc: var(--bad); }
+.rt:hover { border-color: var(--rc); color: var(--rc); }
+.rt.on { background: var(--rc); border-color: var(--rc); color: #fff; }
+.cqb .rate { margin-top: 6px; } .cqb .rate .rt { padding: .18em .6em; font-size: .74rem; }
+.dtag { display: inline-block; border-radius: 999px; padding: 0 .55em; font-size: .72rem; font-weight: 700; color: #fff; vertical-align: middle; }
+.dtag.d1 { background: var(--primary); } .dtag.d2 { background: var(--good); } .dtag.d3 { background: var(--hard); } .dtag.d4 { background: var(--bad); }
+.mf { display: inline-block; border-radius: 6px; padding: 0 .45em; font-size: .72rem; font-weight: 700; color: var(--bad); background: var(--bad-soft); }
+.wtags { display: inline-flex; flex-wrap: wrap; gap: 4px; flex: none; }
+.witem { flex-wrap: wrap; }
+.omark { display: inline-flex; align-items: center; gap: 4px; align-self: center; border: 1.5px solid var(--good); color: var(--good); background: var(--good-soft); border-radius: 999px; padding: .25em .9em; font-weight: 700; font-size: .82rem; }
+.omark.ko { border-color: var(--bad); color: var(--bad); background: var(--bad-soft); }
+.hole.is-ok .oral-ans { color: var(--good); } .hole.is-ko .oral-ans { color: var(--bad); }
+.judge .btn.wide { grid-column: 1 / -1; }
+.srow { display: grid; grid-template-columns: minmax(0, 1.3fr) 1fr auto auto; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: .92rem; }
+.srow:last-child { border-bottom: 0; } .srow > b { font-variant-numeric: tabular-nums; min-width: 44px; text-align: end; }
+.sbar { height: 10px; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
+.sbar b { display: block; height: 100%; border-radius: 6px; } .sbar .lo { background: var(--bad); } .sbar .mid { background: var(--hard); } .sbar .hi { background: var(--good); }
+.tagw, .tags { font-style: normal; font-size: .7rem; font-weight: 700; border-radius: 999px; padding: 0 .5em; margin-inline-start: 4px; }
+.tagw { color: var(--bad); background: var(--bad-soft); } .tags { color: var(--good); background: var(--good-soft); }
+.chart.lines polyline { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.chart.lines circle { stroke: var(--surface); stroke-width: 2; }
+.s-tr { --s: #4255ff; } .s-conj { --s: #7c4dff; } .s-ms { --s: #d9468f; } .s-pl { --s: #2f80ed; } .s-ant { --s: #e5484d; } .s-syn { --s: #16a06d; } .s-prep { --s: #d97706; }
+.chart .ser polyline { stroke: var(--s); } .chart .ser circle { fill: var(--s); }
+.legend i[class^="s-"] { background: var(--s); }
+.dchart .d1, .legend .d1 { fill: var(--primary); background: var(--primary); } .dchart .d2, .legend .d2 { fill: var(--good); background: var(--good); }
+.dchart .d3, .legend .d3 { fill: var(--hard); background: var(--hard); } .dchart .d4, .legend .d4 { fill: var(--bad); background: var(--bad); }
+.prog3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-top: 14px; }
+.pg { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.pg > b { font-size: 1.5rem; line-height: 1; } .pg > span { font-size: .82rem; color: var(--muted); font-weight: 600; }
+.pg.ok > b { color: var(--good); } .pg.up > b { color: var(--primary); } .pg.down > b { color: var(--bad); }
+.fxrow { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.fxrow:last-child { border-bottom: 0; } .fxrow.ko .fxa { color: var(--bad); }
+.fxa { font-weight: 700; color: var(--good); }
+/* fiches PDF : nouvelles catégories */
+.pdfsheet .k-ms { --sc: #db2777; --sl: #fce7f3; } .pdfsheet .k-sent { --sc: #0891b2; --sl: #cffafe; } .pdfsheet .k-miss { --sc: #b91c1c; --sl: #fee2e2; }
+.pdfsheet td.blank .lead { display: block; height: 26px; margin: 0 4px; border-bottom: 2px dotted var(--sc); opacity: .7; }
+.pdfsheet td.blank { border-bottom: 0; }
+/* traduction de texte */
+.tparts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.tpart{min-width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:700;cursor:pointer}
+.tpart.on{outline:2px solid var(--accent)}.tpart.ok{background:color-mix(in srgb,var(--ok) 18%,transparent)}.tpart.ko{background:color-mix(in srgb,var(--bad) 16%,transparent)}
+.tsrc{white-space:pre-wrap;line-height:1.8;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--accent) 6%,transparent);margin:8px 0 12px}
+.tsrc.rtl{font-family:var(--arf, 'Amiri', serif);font-size:1.35em;line-height:2.1;text-align:right}
+.tin{width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:inherit;font:inherit;line-height:1.7;margin-bottom:10px}
+.tin.rtl{font-family:var(--arf, 'Amiri', serif);font-size:1.3em;text-align:right}
+.tvocs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 14px}.tvoc{display:inline-flex;align-items:baseline;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);font-size:.85em}.tvoc em{opacity:.7;font-style:normal}
 @media print {
   @page { margin: 10mm; }
   body.printing > *:not(#printArea) { display: none !important; }

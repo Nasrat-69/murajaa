@@ -3,7 +3,7 @@
   'use strict';
   const S = () => Store.S;
   const F = Engine.FIELDS, T = Engine.TYPES, CATS = Engine.CATS;
-  const CAT_ICON = { tr: 'globe', conj: 'repeat', pl: 'plural', ant: 'swap', syn: 'equal', prep: 'link' };
+  const CAT_ICON = { tr: 'globe', conj: 'repeat', ms: 'pen', pl: 'plural', ant: 'swap', syn: 'equal', prep: 'link' };
   const app = document.getElementById('app');
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ar = (s, cls = '') => (s ? `<span class="ar ${cls}" lang="ar" dir="rtl">${esc(s)}</span>` : '');
@@ -195,6 +195,28 @@
   const givenLabel = g => (['madi', 'w', 'fr', 'exBlank'].includes(g) ? '' : flabel(g));
   const prepSens = (q, it) => (q.hidden.includes('prep') && it.prepFr ? `<div class="typ">${esc('sens : ' + it.prepFr)}</div>` : '');
   const prepHint = q => (q.to === 'prep' && q.item.prepFr ? `<div class="sub muted small">${esc('sens : ' + q.item.prepFr)}</div>` : '');
+  // résultat de chaque case d'une question : on sait ensuite si c'est le masdar, le présent, le pluriel… qui a été raté
+  function recQ(q, res) { for (const [f, ok] of Object.entries(res)) Store.answerF(q.item.id, f, !!ok, q.given || (q.p && q.p[0]) || q.from); }
+  const missF = q => { if (q && q.item && q.to) Store.answerF(q.item.id, q.to, false, q.from); };
+  // difficulté : 1 facile · 2 bon · 3 difficile · 4 très difficile
+  const DIFF = [[1, 'Facile', 'easy'], [2, 'Bon', 'good'], [3, 'Difficile', 'hard'], [4, 'Très difficile', 'bad']];
+  const diffName = l => (DIFF.find(d => d[0] === l) || [0, ''])[1];
+  function rateRow(id, ok, act = 'rate', cur, label) {
+    const c = cur !== undefined ? cur : (V.rated || {})[id];
+    return `<div class="rate"><small>${esc(label || 'C’était :')}</small><div class="rts">${DIFF.map(([l, t, cl]) => `<button class="rt ${cl} ${c === l ? 'on' : ''}" data-a="${act}" data-id="${esc(id)}" data-l="${l}" data-ok="${ok == null ? '' : ok ? 1 : 0}">${t}</button>`).join('')}</div></div>`;
+  }
+  const FLAB = f => ASKQ[f] || (F[f] ? F[f].fr : f);
+  // les cases encore ratées d'un mot : « Masdar », « Pluriel »…
+  const missChips = id => Store.weakFields(id).map(f => `<span class="mf">${esc(FLAB(f))}</span>`).join('');
+  const diffTag = id => { const d = S().diff[id]; return d && d.l ? `<span class="dtag d${d.l}">${esc(diffName(d.l))}</span>` : ''; };
+  // filtre « difficulté notée » + « résultat » (réviser seulement les ratés très difficiles, les réussis difficiles…)
+  function passDR(it, r) {
+    const d = S().diff[it.id];
+    if (r.diff && (!d || d.l !== r.diff)) return false;
+    if (r.res === 'miss' && !(Engine.weakScore(it) > 0)) return false;
+    if (r.res === 'ok' && !(S().items[it.id] && S().items[it.id].ok > 0 && Engine.weakScore(it) <= 0)) return false;
+    return true;
+  }
   function itemCard(it, compact = false, skip = []) {
     const cell = f => (it[f] && !skip.includes(f) ? `<div class="cell">${flabel(f)}${val(f, it[f], 'lg')}</div>` : '');
     const grid = it.t === 'verb' ? ['madi', 'mud', 'amr', 'masdar', 'syn', 'ant'] : ['w', 'fem', 'pl', 'syn', 'ant'];
@@ -271,7 +293,10 @@
     ['qcm', 'choice', 'QCM', 'Choisis la bonne réponse parmi 4 propositions.'],
     ['full', 'exam', 'Tout sur chaque mot', 'Chaque mot est interrogé sur tout ce qu\u2019il a : sens, conjugaison, pluriel, contraire, synonyme, préposition. Partie par partie, comme l\u2019examen.']];
   const drillCats = r => Object.keys(Engine.DRILL).filter(k => r.what[k] || ((k === 'ant' || k === 'syn') && r.what[k]));
-  function drillItems(r) { const items = Engine.itemsFor(sel()); return r.fwhich === 'weak' ? Engine.weakItems(items) : items; }
+  function drillItems(r) { const items = Engine.itemsFor(sel()).filter(it => passDR(it, r)); return r.fwhich === 'weak' ? Engine.weakItems(items) : items; }
+  const drFilter = r => `<h3>Difficulté que tu as notée</h3>${seg('revOpt', 'diff', [[0, 'Toutes'], ...DIFF.map(([l, t]) => [l, t])], r.diff || 0)}
+        <h3>Résultat</h3>${seg('revOpt', 'res', [['all', 'Tous'], ['miss', 'Ratés'], ['ok', 'Réussis']], r.res || 'all')}
+        ${r.diff || (r.res && r.res !== 'all') ? `<p class="muted small">${Engine.itemsFor(sel()).filter(it => passDR(it, r)).length} mots correspondent à ce filtre.</p>` : ''}`;
   const WHICH = [
     ['due', 'Programme du jour', 'L\'appli choisit : les mots que tu es en train d\'oublier + quelques nouveaux.'],
     ['all', 'Tous les mots', 'Toute ta sélection, sans exception.'],
@@ -282,7 +307,7 @@
   VIEWS.reviewSetup = () => {
     const r = S().rev;
     if (r.mode === 'full') return drillSetup(r);
-    const items = Engine.itemsFor(sel()), cards = Engine.cards(items, r);
+    const items = Engine.itemsFor(sel()).filter(it => passDR(it, r)), cards = Engine.cards(items, r);
     const cnt = Engine.countWhich(cards), avail = cnt[r.which] || 0;
     const n = r.which === 'due' || r.n === 'all' ? avail : Math.min(avail, r.n);
     return `<div class="page-h"><h1>Réviser</h1><p class="muted">Tu choisis tout : les textes, le type de question, les cartes et la façon de réviser.</p><button class="btn sm ghost" data-a="pdfOpen" data-src="sel">${ico('download')}Fiche PDF (révision ou contrôle)</button></div>
@@ -292,6 +317,7 @@
         <p class="muted small">Pour le pluriel, les contraires et les synonymes : « Arabe → Français » va du mot vers sa forme, l'autre sens fait l'inverse.</p></section>
       <section class="panel"><h2 class="step"><i>3</i>Quelles cartes ?</h2>
         <div class="which">${WHICH.map(([k, t, d]) => `<button class="whc ${r.which === k ? 'on' : ''} ${cnt[k] ? '' : 'empty'}" data-a="revOpt" data-k="which" data-v="${k}"><b>${t}</b><span class="whn">${cnt[k]}</span><small>${d}</small></button>`).join('')}</div>
+        ${drFilter(r)}
         <h3>Ordre des mots</h3>${seg('revOpt', 'order', [['random', 'Aléatoire'], ['book', 'Ordre du livre']], r.order)}
         ${r.which !== 'due' ? `<h3>Nombre de cartes</h3>${seg('revOpt', 'n', [[10, '10'], [20, '20'], [40, '40'], ['all', 'Toutes']], r.n)}` : ''}</section>
       ${modesPanel(r)}
@@ -315,6 +341,7 @@
         <h3>Traduction</h3>${seg('revOpt', 'dir', [['ar', 'Arabe → Français'], ['fr', 'Français → Arabe'], ['both', 'Les deux']], r.dir)}</section>
       <section class="panel"><h2 class="step"><i>3</i>Quels mots ?</h2>
         ${seg('revOpt', 'fwhich', [['all', 'Tous les mots'], ['weak', `Mots à revoir (${nWeak})`]], r.fwhich || 'all')}
+        ${drFilter(r)}
         <h3>Réponses</h3>${seg('revOpt', 'ans', [['type', 'À écrire'], ['qcm', 'Choix multiples']], r.ans || 'type')}
         <h3>Ordre des mots</h3>${seg('revOpt', 'order', [['random', 'Aléatoire'], ['book', 'Ordre du livre']], r.order)}</section>
       ${modesPanel(r)}
@@ -329,7 +356,7 @@
   }
   function startRevision() {
     if (S().rev.mode === 'full') { startDrill(drillItems(S().rev), drillCats(S().rev)); return; }
-    const r = S().rev, cards = Engine.cards(Engine.itemsFor(sel()), r);
+    const r = S().rev, cards = Engine.cards(Engine.itemsFor(sel()).filter(it => passDR(it, r)), r);
     let list = Engine.selectCards(cards, r.which);
     if (!list.length) { toast(r.which === 'due' ? 'Rien à revoir aujourd\'hui. Choisis « Tous les mots » ou un autre groupe.' : 'Aucune carte dans ce groupe.', 3800); return; }
     if (r.which !== 'due') { if (r.order !== 'book') list = Engine.shuffle(list); if (r.n !== 'all') list = list.slice(0, r.n); }
@@ -402,6 +429,7 @@
   function grade(g) {
     const c = V.q[V.i]; if (!c || !V.flip) return;
     Store.grade(c.id, g); V.n++;
+    c.a.forEach(f => Store.answerF(c.item.id, f, g >= 3, c.p[0])); Store.rate(c.item.id, 5 - g, g >= 3);
     if (g >= 3) FX.sound.ok(); else if (g === 1) FX.sound.bad();
     const x = g >= 3 ? 2 : 1; V.xp += x; gain(x, false);
     if (g <= 2) Store.markHard(c.item.id); else Store.markOk(c.item.id);
@@ -412,8 +440,8 @@
     V.busy = true;
     const fc = document.getElementById('fc');
     if (fc) { fc.style.transition = 'transform .32s ease, opacity .32s'; fc.style.transform = `translateX(${know ? 130 : -130}%) rotate(${know ? 14 : -14}deg)`; fc.style.opacity = '0'; }
-    if (know) { FX.sound.ok(); V.known++; V.xp += 1; gain(1, false); Store.answer(c.item.id, !V.seen[c.id]); }
-    else { FX.sound.bad(); V.unknown++; V.seen[c.id] = 1; V.q.push(c); Store.answer(c.item.id, false); }
+    if (know) { FX.sound.ok(); V.known++; V.xp += 1; gain(1, false); Store.answer(c.item.id, !V.seen[c.id]); c.a.forEach(f => Store.answerF(c.item.id, f, !V.seen[c.id], c.p[0])); }
+    else { FX.sound.bad(); V.unknown++; V.seen[c.id] = 1; V.q.push(c); Store.answer(c.item.id, false); c.a.forEach(f => Store.answerF(c.item.id, f, false, c.p[0])); }
     later(() => { V.busy = false; V.i++; V.flip = false; render(); }, 280);
   }
   function bindSwipe() {
@@ -437,8 +465,8 @@
   }
 
   /* ----- Examen blanc : une vraie copie en plusieurs parties ----- */
-  const SEC_ICON = { tr: 'globe', conj: 'repeat', pl: 'plural', antsyn: 'swap', ant: 'swap', syn: 'equal', prep: 'link', sent: 'book' };
-  const SEC_CATS = { tr: { tr: true }, conj: { conj: true }, pl: { pl: true }, antsyn: { ant: true, syn: true }, ant: { ant: true }, syn: { syn: true }, prep: { prep: true }, sent: { tr: true } };
+  const SEC_ICON = { tr: 'globe', conj: 'repeat', ms: 'pen', pl: 'plural', antsyn: 'swap', ant: 'swap', syn: 'equal', prep: 'link', sent: 'book' };
+  const SEC_CATS = { tr: { tr: true }, conj: { conj: true }, ms: { ms: true }, pl: { pl: true }, antsyn: { ant: true, syn: true }, ant: { ant: true }, syn: { syn: true }, prep: { prep: true }, sent: { tr: true } };
   const lvlName = () => ({ none: 'souple (lettres seulement)', mudari: 'voyelle du muḍāriʿ exigée', strict: 'toutes les harakat' }[S().settings.harakat]);
   const fmtNote = n => (Math.round(n * 2) / 2).toLocaleString(I18N.loc());
   const mention = n => (n >= 16 ? 'Excellent' : n >= 14 ? 'Très bien' : n >= 12 ? 'Bien' : n >= 10 ? 'Assez bien' : 'À retravailler');
@@ -453,7 +481,7 @@
     const hist = S().exams.filter(e => e.center === S().center).slice(-6).reverse();
     const per = p.size === 'all' ? 25 : p.size;
     const total = p.sections.reduce((a, k) => a + Math.min(Engine.sectionCount(k, items), per), 0);
-    return `<div class="page-h"><h1>Examen blanc</h1><p class="muted">Comme le jour de l'examen : une copie en plusieurs parties, sans aide ni correction pendant l'épreuve. À la fin, tu as ta note, la correction détaillée et un plan de révision.</p><button class="btn sm ghost" data-a="pdfOpen" data-src="sel">${ico('download')}Contrôle à imprimer (PDF)</button></div>
+    return `<div class="page-h"><h1>Examen blanc</h1><p class="muted">Comme le jour de l'examen : une copie en plusieurs parties, sans aide ni correction pendant l'épreuve. À la fin, tu as ta note, la correction détaillée et un plan de révision.</p><div class="row wrap"><button class="btn sm ghost" data-a="pdfOpen" data-src="sel">${ico('download')}Contrôle à imprimer (PDF)</button><button class="btn sm" data-a="go" data-to="trans">${ico('book')}Traduction de texte (fin de niveau)</button></div></div>
       <section class="panel"><h2 class="step"><i>1</i>Sur quels textes ?</h2>${picker()}</section>
       <section class="panel"><h2 class="step"><i>2</i>Parties de l'examen</h2>
         <div class="wchips">${Object.entries(Engine.SECTIONS).filter(([k]) => k !== 'antsyn').map(([k, s]) => {
@@ -540,6 +568,7 @@
         const fields = q.hidden.map(f => Object.assign({ f, v: a[f] || '' }, checkPaperField(q, f, a[f])));
         const good = fields.filter(x => x.ok).length; ok += good; tot += fields.length;
         Store.answer(q.item.id, good === fields.length);
+        fields.forEach(x => Store.answerF(q.item.id, x.f, x.ok, q.given));
         return { q, fields, ok: good === fields.length };
       });
       return { key: s.key, title: s.title, ok, tot, pct: tot ? ok / tot : 0, qs };
@@ -573,7 +602,7 @@
       <div class="row wrap center">${wrongAll.length ? `<button class="btn primary" data-a="redoWrong">${ico('repeat')}Refaire toutes mes erreurs (${wrongAll.length})</button>` : ''}<button class="btn" data-a="go" data-to="examSetup">Nouvel examen</button><button class="btn ghost" data-a="go" data-to="home">Accueil</button></div>
       <h2 class="sec">Correction détaillée</h2>
       ${R.secs.map((s, si) => `<section class="panel corr"><h3>Partie ${si + 1} · ${esc(s.title)}</h3>
-        ${s.qs.map((x, i) => { const it = x.q.item; const g = x.q.given === 'exBlank' ? ar(it.exBlank, 'sm') : val(x.q.given, it[x.q.given], 'md'); return `<div class="cq ${x.ok ? 'ok' : 'ko'}"><span class="pn">${i + 1}</span><div class="cqb"><div class="cg">${g}${it.fr && x.q.given !== 'fr' ? ` <small class="muted">${esc(it.fr)}</small>` : ''}</div><div class="cfs">${x.fields.map(fx => ansCell(fx, fx.f, it)).join('')}</div></div></div>`; }).join('')}</section>`).join('')}
+        ${s.qs.map((x, i) => { const it = x.q.item; const g = x.q.given === 'exBlank' ? ar(it.exBlank, 'sm') : val(x.q.given, it[x.q.given], 'md'); return `<div class="cq ${x.ok ? 'ok' : 'ko'}"><span class="pn">${i + 1}</span><div class="cqb"><div class="cg">${g}${it.fr && x.q.given !== 'fr' ? ` <small class="muted">${esc(it.fr)}</small>` : ''}</div><div class="cfs">${x.fields.map(fx => ansCell(fx, fx.f, it)).join('')}</div>${rateRow(it.id, x.ok, 'rate', undefined, 'Difficulté :')}</div></div>`; }).join('')}</section>`).join('')}
       ${hist.length > 1 ? `<section class="panel"><h2>${ico('chart')} Ta progression</h2>${examHistory(hist)}</section>` : ''}`;
   }
   function startExamQs(qs, opts = {}) {
@@ -642,6 +671,7 @@
         ? `<div class="fbbar ${allOk ? 'ok' : 'ko'}"><div class="fbh"><b>${allOk ? pickCheer() : 'Pas tout à fait'}</b>
             ${!allOk ? `<button class="link" data-a="override">J'avais juste</button>` : ''}</div>
             ${(q.hidden.includes('prep') ? q.item.prepEx : q.item.ex) ? `<div class="ex">${ar(q.hidden.includes('prep') ? q.item.prepEx : q.item.ex)}</div>` : ''}
+            ${rateRow(q.item.id, allOk)}
             <button class="btn lg wide ${allOk ? 'success' : 'danger'}" data-a="examNext" autofocus>Continuer <kbd>Entrée</kbd></button></div>`
         : `<button class="btn primary lg wide" data-a="examCheck">Valider <kbd>Entrée</kbd></button>`}`;
   };
@@ -659,6 +689,7 @@
     else { V.streak = 0; FX.sound.bad(); FX.buzz(60); }
     if (!all && V.lives != null) V.lives--;
     Store.answer(q.item.id, all);
+    recQ(q, Object.fromEntries(q.hidden.map(f => [f, cur[f].ok])));
     const x = nOk * 2 + (all ? 2 : 0); V.xp += x; gain(x, !!x);
     render();
   }
@@ -792,7 +823,7 @@
       const pts = 1 + Math.floor(V.combo / 5);
       V.score += pts; V.combo++; V.maxCombo = Math.max(V.maxCombo, V.combo);
       (V.combo % 5 === 0 ? FX.sound.combo : FX.sound.ok)(); FX.floatCenter('+' + pts, 'pts');
-    } else { V.combo = 0; FX.sound.bad(); FX.buzz(80); Store.answer(q.item.id, false); }
+    } else { V.combo = 0; FX.sound.bad(); FX.buzz(80); Store.answer(q.item.id, false); missF(q); }
     render();
     later(() => { if (V.name !== 'rush' || V.over) return; V.fb = null; V.q = Engine.gameQ(V.items, V.pairs, () => V.next(q.item), Math.random, V.ch); render(); }, ok ? 320 : 1200);
   }
@@ -816,7 +847,7 @@
     const q = V.q, ok = (v === 1) === q.truth;
     V.fb = { ok }; V.n++;
     if (ok) { V.combo++; V.maxCombo = Math.max(V.maxCombo, V.combo); const pts = 1 + Math.floor(V.combo / 5); V.score += pts; (V.combo % 5 === 0 ? FX.sound.combo : FX.sound.ok)(); FX.floatCenter('+' + pts, 'pts'); }
-    else { V.combo = 0; FX.sound.bad(); FX.buzz(80); Store.answer(q.item.id, false); }
+    else { V.combo = 0; FX.sound.bad(); FX.buzz(80); Store.answer(q.item.id, false); missF(q); }
     render();
     later(() => { if (V.name !== 'tf' || V.over) return; V.fb = null; V.q = Engine.tfQ(V.items, V.pairs, () => V.next(q.item)); render(); }, ok ? 350 : 1400);
   }
@@ -845,7 +876,7 @@
     const q = V.q, ok = k >= 0 && q.options[k] === q.answer;
     V.fb = { k, ok };
     if (ok) { V.score++; V.speed = Math.max(2600, Math.round(V.speed * 0.93)); FX.sound.ok(); FX.floatCenter('+1', 'pts'); }
-    else { V.lives--; FX.sound.bad(); FX.buzz(120); Store.answer(q.item.id, false); }
+    else { V.lives--; FX.sound.bad(); FX.buzz(120); Store.answer(q.item.id, false); missF(q); }
     render();
     later(() => {
       if (V.name !== 'rain') return;
@@ -1075,14 +1106,20 @@
     const st = data.settings;
     if (data.state !== 'lobby' && (!V.qs || V.seed !== st.seed)) { V.qs = liveQs(st); V.seed = st.seed; }
     if (isOral(st.mode) && data.state !== 'lobby' && V.qs) {
-      const meP = data.players[Cloud.uid()]; V.recAns = V.recAns || new Set();
+      const meP = data.players[Cloud.uid()]; V.recAns = V.recAns || new Set(); V.recD = V.recD || new Set();
       for (const [k, a] of Object.entries((meP && meP.ans) || {})) {
-        const key = V.code + ':' + st.seed + ':' + k;
-        if (!V.recAns.has(key) && V.qs[k]) { V.recAns.add(key); Store.answer(V.qs[k].item.id, !!a.ok); if (!a.ok) noteMissed(V.qs[k].item.id); }
+        const key = V.code + ':' + st.seed + ':' + k, q = V.qs[k];
+        if (!q) continue;
+        if (!V.recAns.has(key)) {
+          V.recAns.add(key); Store.answer(q.item.id, !!a.ok);
+          const res = Object.fromEntries(q.hidden.map(f => [f, a.ok ? true : a.f ? !!a.f[f] : false]));
+          recQ(q, res); if (!a.ok) noteMissed(q.item.id, q.hidden.filter(f => !res[f]));
+        }
+        if (a.d && !V.recD.has(key + ':' + a.d)) { V.recD.add(key + ':' + a.d); Store.rate(q.item.id, a.d, !!a.ok); }
       }
     }
     if (data.state === 'playing') {
-      if (V.qi !== data.qi) { V.qi = data.qi; V.t0 = Date.now(); V.pick = {}; V.cur = null; V.sent = false; V.paused = null; V.oppSeen = null; }
+      if (V.qi !== data.qi) { V.qi = data.qi; V.t0 = Date.now(); V.pick = {}; V.cur = null; V.sent = false; V.paused = null; V.oppSeen = null; V.marks = {}; V.oralD = null; }
       const op = opp();
       if (op && op.ans && op.ans[data.qi] && V.oppSeen !== data.qi) { V.oppSeen = data.qi; if (!V.sent) { FX.sound.tap(); FX.buzz(30); } }
       // pause : le chrono est figé pour les deux joueurs
@@ -1094,7 +1131,7 @@
       if (all && V.revealFor !== data.qi) { V.revealFor = data.qi; FX.sound.flip(); }
       if (all && isHost() && (st.adv !== 'manual' || st.mode === 'speed') && !V.paused && V.advFor !== data.qi) {
         V.advFor = data.qi; const qi = data.qi;
-        later(() => { if (V.room && !V.room.paused && V.room.qi === qi) Cloud.advanceFrom(V.code, qi, V.qs.length).catch(console.warn); else V.advFor = null; }, st.mode === 'speed' ? 900 : 3500);
+        later(() => { if (V.room && !V.room.paused && V.room.qi === qi) Cloud.advanceFrom(V.code, qi, V.qs.length).catch(console.warn); else V.advFor = null; }, st.mode === 'speed' ? 900 : 5000);
       }
     }
     if (data.state === 'lobby') { later(() => pushMyWeak(false), 0); V.qs = null; V.qi = null; V.recorded = false; V.advFor = null; V.revealFor = null; V.paused = null; V.celebrated = false; }
@@ -1130,7 +1167,8 @@
     const v = {}; q.hidden.forEach(f => { v[f] = [String(cur[f].val ?? '').slice(0, 80), !!cur[f].ok]; });
     Cloud.answer(V.code, V.qi, { ok: all, n: nOk, pts, ms, to: !!timeout, v }).catch(e => toast('Envoi impossible : ' + e.message));
     Store.answer(q.item.id, all);
-    if (!all) noteMissed(q.item.id);
+    recQ(q, Object.fromEntries(q.hidden.map(f => [f, cur[f].ok])));
+    if (!all) noteMissed(q.item.id, q.hidden.filter(f => !cur[f].ok));
     if (all) FX.sound.ok(); else { FX.sound.bad(); FX.buzz(60); }
     if (pts) FX.floatCenter('+' + pts, 'pts');
     render();
@@ -1195,6 +1233,7 @@
       const last = V.qi + 1 >= V.qs.length;
       return `${quit}${head}${pauseBox}${card}
         ${reveal ? `<div class="reveal">${res(m, myA)}${o ? res(o, oA) : ''}
+            ${rateRow(q.item.id, myA.ok, 'rate', undefined, 'Pour toi, c’était :')}
             ${q.item.ex ? `<div class="ex">${ar(q.item.ex)}</div>` : ''}
             ${manual ? `<button class="btn primary lg wide" data-a="liveNext" ${V.paused ? 'disabled' : ''}>${last ? 'Voir les résultats' : 'Question suivante'} ${ico('arrow')}</button><p class="muted small center">Le premier qui clique fait passer les deux joueurs.</p>`
               : `<p class="muted small center">${V.paused ? 'En pause : prenez le temps d\'en discuter.' : 'Question suivante dans un instant… (Pause pour en discuter)'}</p>`}</div>`
@@ -1216,7 +1255,12 @@
     const name = id => esc((r.players[id] || {}).name || 'ton binôme');
     const speed = st.mode === 'speed', last = V.qi + 1 >= V.qs.length, shown = !!a || (asking && V.shown === V.qi);
     const role = asking ? `${ico('eye')}<span>Tu interroges <b>${name(roles.ans)}</b></span>` : `${ico('mic')}<span>À toi de répondre, <b>à voix haute</b></span>`;
-    const holes = q.hidden.map(f => `<div class="hole">${askLabel(f, q.given)}${shown ? `<div class="oral-ans">${val(f, it[f], 'xl')}</div>` : (asking ? `<button class="oral-mask tap" data-a="oralShow">${ico('lock')} Réponse cachée · touche pour voir</button>` : `<div class="oral-mask">${ico('mic')} Dis ta réponse</div>`)}</div>`).join('');
+    const multi = q.hidden.length > 1, mk = V.marks || {};
+    // plusieurs cases : celui qui interroge marque chaque case juste ou fausse (on sait ensuite si c'est le masdar, le présent…)
+    const fState = f => (a ? (a.ok ? true : a.f ? !!a.f[f] : false) : mk[f] !== false);
+    const holes = q.hidden.map(f => `<div class="hole ${a && multi ? (fState(f) ? 'is-ok' : 'is-ko') : ''}">${askLabel(f, q.given)}${shown ? `<div class="oral-ans">${val(f, it[f], 'xl')}</div>
+      ${asking && !a && multi ? `<button class="omark ${mk[f] === false ? 'ko' : 'ok'}" data-a="oralMark" data-f="${f}">${mk[f] === false ? ico('x') + 'Faux' : ico('check') + 'Juste'}</button>` : ''}` : (asking ? `<button class="oral-mask tap" data-a="oralShow">${ico('lock')} Réponse cachée · touche pour voir</button>` : `<div class="oral-mask">${ico('mic')} Dis ta réponse</div>`)}</div>`).join('');
+    const nBad = q.hidden.filter(f => mk[f] === false).length;
     const card = `<div class="qcard ${a ? (a.ok ? 'pulse-ok' : 'shake') : ''}"><div class="given">${givenLabel(q.given)}<div class="gval">${val(q.given, it[q.given], 'xxl')}</div>
       ${prepSens(q, it)}</div><div class="holes">${holes}</div></div>`;
     let ctl;
@@ -1230,17 +1274,20 @@
         : `<div class="waiting">${avatar(r.players[roles.ask] || {})}<span>Vite ! ${name(roles.ask)} valide ta réponse</span><span class="dots"><i></i><i></i><i></i></span></div>`;
       return `${quit}${head}${pauseBox}${asking ? res : ''}<div class="${V.paused ? 'frozen' : ''}">${card}</div>${asking ? '' : res}`;
     }
-    if (a) ctl = `<div class="reveal"><div class="rr ${a.ok ? 'ok' : 'ko'}">${avatar(ansP)}<b>${name(roles.ans)}</b><span>${a.ok ? 'juste' : 'faux'}</span><em>+${a.pts}</em></div>
+    if (a) ctl = `<div class="reveal"><div class="rr ${a.ok ? 'ok' : 'ko'}">${avatar(ansP)}<b>${name(roles.ans)}</b><span>${a.ok ? 'juste' : multi && a.f ? q.hidden.filter(f => !a.f[f]).map(FLAB).join(', ') + ' faux' : 'faux'}</span><em>+${a.pts}</em></div>
+        ${asking ? rateRow(it.id, a.ok, 'oralRate', a.d || null, `Difficulté pour ${(r.players[roles.ans] || {}).name || 'ton binôme'} :`) : a.d ? `<p class="muted small center">${name(roles.ask)} a noté : <span class="dtag d${a.d}">${esc(diffName(a.d))}</span></p>` : ''}
         ${(q.hidden.includes('prep') ? it.prepEx : it.ex) ? `<div class="ex">${ar(q.hidden.includes('prep') ? it.prepEx : it.ex)}</div>` : ''}
         ${st.adv === 'manual' ? `<button class="btn primary lg wide" data-a="liveNext">${last ? 'Voir les résultats' : 'Question suivante'} ${ico('arrow')}</button><p class="muted small center">Le premier qui clique fait passer les deux joueurs.</p>` : '<p class="muted small center">Question suivante dans un instant…</p>'}</div>`;
     else if (asking) ctl = V.shown === V.qi
-      ? `<p class="muted small center">Tout est juste ? Une seule faute = faux.</p><div class="judge"><button class="btn lg danger" data-a="oralJudge" data-v="0">${ico('x')}Faux</button><button class="btn lg success" data-a="oralJudge" data-v="1">${ico('check')}Juste</button></div>`
+      ? `${multi ? `<p class="muted small center">Touche sous chaque case pour la marquer <b>Faux</b>. ${nBad ? `${nBad} case${nBad > 1 ? 's' : ''} fausse${nBad > 1 ? 's' : ''}.` : ''}</p>` : '<p class="muted small center">Tout est juste ?</p>'}
+        ${rateRow(it.id, null, 'oralRate', V.oralD || null, `Difficulté pour ${(r.players[roles.ans] || {}).name || 'ton binôme'} (facultatif) :`)}
+        <div class="judge">${nBad ? `<button class="btn lg danger wide" data-a="oralJudge" data-v="0">${ico('x')}Valider : ${nBad} faute${nBad > 1 ? 's' : ''}</button>` : `<button class="btn lg danger" data-a="oralJudge" data-v="0">${ico('x')}Faux</button><button class="btn lg success" data-a="oralJudge" data-v="1">${ico('check')}Juste</button>`}</div>`
       : `<button class="btn primary lg wide" data-a="oralShow">${ico('eye')}Voir la réponse</button><p class="muted small center">Écoute d'abord la réponse de ${name(roles.ans)}, puis dévoile.</p>`;
     else ctl = `<div class="waiting">${avatar(r.players[roles.ask] || {})}<span>${name(roles.ask)} écoute ta réponse</span><span class="dots"><i></i><i></i><i></i></span></div>`;
     return `${quit}${scoreboard(r)}<div class="livebar"><span class="cnt">Question ${V.qi + 1}/${V.qs.length}</span><span class="role ${asking ? 'ask' : 'ans'}">${role}</span></div>${card}${ctl}`;
   }
   // mots ratés depuis l'entrée dans la salle (gardés même si on arrête la partie)
-  function noteMissed(id) { V.missedIds = V.missedIds || []; if (!V.missedIds.includes(id)) V.missedIds.push(id); }
+  function noteMissed(id, fs = []) { V.missedIds = V.missedIds || []; if (!V.missedIds.includes(id)) V.missedIds.push(id); V.missedF = V.missedF || {}; V.missedF[id] = [...new Set([...(V.missedF[id] || []), ...fs])]; }
   const missedItems = () => (V.missedIds || []).map(id => LIB.items[id]).filter(Boolean);
   function missedPanel(list, title) {
     if (!list.length) return '';
@@ -1253,6 +1300,20 @@
     const m = mine() || {}, oral = isOral(r.settings.mode), seen = new Set();
     return (V.qs || []).filter((q, i) => { const a = (m.ans || {})[i]; return oral ? a && !a.ok : !a || !a.ok; })
       .map(q => LIB.items[q.item.id] || q.item).filter(it => !seen.has(it.id) && seen.add(it.id));
+  }
+  // le détail de mes erreurs : la case ratée (masdar, pluriel…), ce que j'ai dit, la bonne réponse
+  const caseOk = (a, f) => (!a ? false : a.v && a.v[f] ? !!a.v[f][1] : a.ok ? true : a.f ? !!a.f[f] : false);
+  function myMisses(r) {
+    const m = mine() || {}, oral = isOral(r.settings.mode);
+    return (V.qs || []).map((q, i) => ({ q, a: (m.ans || {})[i] })).filter(x => (oral ? x.a && !x.a.ok : !x.a || !x.a.ok));
+  }
+  function missDetail(r) {
+    const rows = myMisses(r);
+    if (!rows.length) return '';
+    return `<section class="panel left mdet"><h2>${ico('target', 'red')} Où je me suis trompé (${rows.length})</h2><p class="muted small">Pour chaque mot : la case ratée, ta réponse et la bonne. « Réviser ces mots » te redemande exactement ces cases.</p>
+      ${rows.map(({ q, a }) => { const it = q.item; return `<div class="cq ko"><div class="cqb"><div class="cg">${val(q.given, it[q.given], 'md')}${it.fr && q.given !== 'fr' ? ` <small class="muted">${esc(it.fr)}</small>` : ''}</div>
+        <div class="cfs">${q.hidden.map(f => { const ok = caseOk(a, f), said = a && a.v && a.v[f] ? a.v[f][0] : ''; return `<div class="cf ${ok ? 'ok' : 'ko'}">${flabel(f)}${ok ? ico('check') + val(f, it[f], 'md') : `${said ? `<s>${val(f, said)}</s>` : `<span class="muted small">${a ? (a.to ? 'temps écoulé' : 'faux') : 'pas de réponse'}</span>`}${ico('arrow')}${val(f, it[f], 'md')}`}</div>`; }).join('')}</div>
+        ${a && a.d ? `<small class="muted">Difficulté notée : <span class="dtag d${a.d}">${esc(diffName(a.d))}</span></small>` : ''}</div></div>`; }).join('')}</section>`;
   }
   function liveResult(r) {
     const m = mine(), o = opp(), n = V.qs ? V.qs.length : r.settings.n;
@@ -1280,7 +1341,7 @@
         ${r.settings.mode === 'oral' ? '' : `<tr><td>${r.settings.mode === 'speed' ? 'Temps moyen (réponses justes)' : 'Temps moyen'}</td><td>${(sm.t / 1000).toFixed(1)} s</td><td>${so ? (so.t / 1000).toFixed(1) + ' s' : ''}</td></tr>`}
         <tr><td>Questions</td><td class="bits">${bits(m)}</td><td class="bits">${o ? bits(o) : ''}</td></tr></table>
       ${rv ? `<p class="h2h">Bilan contre ${esc(o.name)} : <b class="w">${rv.w} victoire${rv.w > 1 ? 's' : ''}</b> · <b class="d">${rv.d} nul${rv.d > 1 ? 's' : ''}</b> · <b class="l">${rv.l} défaite${rv.l > 1 ? 's' : ''}</b></p>` : ''}
-      ${missedPanel(missed, 'Mes mots ratés')}
+      ${missDetail(r)}${missedPanel(missed, 'Mes mots ratés')}
       <div class="col">${isHost() ? `<button class="btn primary lg" data-a="liveRematch">Revanche</button>` : `<div class="waiting">L'hôte peut lancer une revanche</div>`}
         <button class="btn ghost" data-a="liveQuit">Quitter la salle</button></div></div>`;
   }
@@ -1407,6 +1468,67 @@
     return `<div class="heat" style="--w:${weeks}">${cells.join('')}</div>
       <div class="heat-leg"><span>Moins</span><i class="h0"></i><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i><span>Plus</span></div>`;
   }
+  /* ---- points forts / faibles, courbes, difficulté ---- */
+  const CAT_L = { tr: 'Traduction', conj: 'Conjugaison', ms: 'Masdar', pl: 'Pluriel', ant: 'Contraires', syn: 'Sens en arabe', prep: 'Prépositions' };
+  const FORM_L = { f_madi: 'Passé · الماضي', f_mud: 'Présent · المضارع', f_amr: 'Impératif · الأمر', f_masdar: 'Masdar · المصدر' };
+  function catTotals(days) {
+    const t = {};
+    for (const k of days) for (const [c, v] of Object.entries(S().cdays[k] || {})) { const x = (t[c] = t[c] || [0, 0]); x[0] += v[0]; x[1] += v[1]; }
+    return t;
+  }
+  function strengthRows(t, labels) {
+    const rows = Object.entries(labels).filter(([c]) => t[c] && t[c][0] + t[c][1] > 0)
+      .map(([c, l]) => ({ c, l, n: t[c][0] + t[c][1], p: t[c][0] / (t[c][0] + t[c][1]) })).sort((a, b) => a.p - b.p);
+    if (!rows.length) return '<p class="muted small">Pas encore de réponses : réponds à quelques questions et ce tableau se remplit.</p>';
+    return rows.map((r, i) => `<div class="srow"><span>${esc(r.l)}${rows.length > 1 && i === 0 ? ' <em class="tagw">point faible</em>' : rows.length > 1 && i === rows.length - 1 ? ' <em class="tags">point fort</em>' : ''}</span>
+      <span class="sbar"><b class="${r.p >= 0.8 ? 'hi' : r.p >= 0.6 ? 'mid' : 'lo'}" style="width:${Math.round(r.p * 100)}%"></b></span><b>${Math.round(r.p * 100)} %</b><small class="muted">${r.n} rép.</small></div>`).join('');
+  }
+  function weeksBack(n) {
+    const out = [], d = new Date(); d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() - (d.getDay() + 6) % 7 - (n - 1) * 7);
+    for (let w = 0; w < n; w++) { const days = []; for (let i = 0; i < 7; i++) { days.push(Store.today(d)); d.setDate(d.getDate() + 1); } out.push(days); }
+    return out;
+  }
+  function lineChart(labels, series) {
+    const W = 640, H = 210, pl = 40, pb = 22, pt = 12, n = labels.length;
+    const x = i => pl + (W - pl - 14) * (n === 1 ? 0.5 : i / (n - 1)), y = v => pt + (H - pt - pb) * (1 - v);
+    return `<svg class="chart lines" viewBox="0 0 ${W} ${H}" role="img" aria-label="Courbes de réussite par catégorie">
+      ${[0, 0.5, 1].map(f => `<line class="grid" x1="${pl}" x2="${W}" y1="${y(f)}" y2="${y(f)}"/><text class="axis" x="${pl - 6}" y="${y(f) + 4}" text-anchor="end">${f * 100} %</text>`).join('')}
+      ${series.map(sr => {
+        const pts = sr.vals.map((v, i) => (v == null ? null : [x(i), y(v)])), segs = []; let cur = [];
+        pts.forEach(pp => { if (pp) cur.push(pp); else if (cur.length) { segs.push(cur); cur = []; } }); if (cur.length) segs.push(cur);
+        return `<g class="ser s-${sr.c}">${segs.map(sg => `<polyline points="${sg.map(pp => pp.map(v => v.toFixed(1)).join(',')).join(' ')}"/>`).join('')}
+          ${pts.map((pp, i) => (pp ? `<circle cx="${pp[0].toFixed(1)}" cy="${pp[1].toFixed(1)}" r="4.5" data-tip="${esc(sr.l)} · semaine du ${labels[i]} : ${Math.round(sr.vals[i] * 100)} % (${sr.ns[i]} rép.)"/>` : '')).join('')}</g>`;
+      }).join('')}
+      ${labels.map((l, i) => `<text class="axis" x="${x(i)}" y="${H - 6}" text-anchor="middle">${l}</text>`).join('')}</svg>
+      <div class="legend">${series.map(sr => `<span><i class="s-${sr.c}"></i>${esc(sr.l)}</span>`).join('')}</div>`;
+  }
+  // répartition des mots notés (facile → très difficile) à la fin de chaque semaine
+  function diffChart(wk) {
+    const ends = wk.map(days => new Date(days[6] + 'T23:59:59').getTime()), R = Object.values(S().diff);
+    const data = ends.map(e => { const c = [0, 0, 0, 0, 0]; R.forEach(r => { let l = 0; for (const h of r.h || []) if (h[0] <= e) l = h[1]; if (l) c[l]++; }); return c; });
+    const max = Math.max(1, ...data.map(c => c[1] + c[2] + c[3] + c[4]));
+    const W = 640, H = 190, pl = 34, pb = 22, pt = 10, bw = (W - pl) / data.length, w = Math.min(48, bw - 10), hh = H - pt - pb;
+    return `<svg class="chart dchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Évolution de la difficulté">
+      ${[0, 0.5, 1].map(f => `<line class="grid" x1="${pl}" x2="${W}" y1="${pt + hh * (1 - f)}" y2="${pt + hh * (1 - f)}"/><text class="axis" x="${pl - 6}" y="${pt + hh * (1 - f) + 4}" text-anchor="end">${Math.round(max * f)}</text>`).join('')}
+      ${data.map((c, i) => { let y0 = H - pb; const x0 = pl + i * bw + (bw - w) / 2;
+        return [1, 2, 3, 4].map(l => { if (!c[l]) return ''; const h = hh * c[l] / max; y0 -= h; return `<rect class="d${l}" x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="3" data-tip="Semaine du ${dfmt(wk[i][0])} · ${diffName(l)} : ${c[l]} mot${c[l] > 1 ? 's' : ''}"/>`; }).join(''); }).join('')}
+      ${wk.map((days, i) => `<text class="axis" x="${pl + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${dfmt(days[0])}</text>`).join('')}</svg>
+      <div class="legend">${DIFF.map(([l, t]) => `<span><i class="d${l}"></i>${t}</span>`).join('')}</div>`;
+  }
+  function progressPanels(items) {
+    const ids = new Set(items.map(it => it.id));
+    // notés difficiles puis devenus faciles / bons
+    const better = items.filter(it => { const r = S().diff[it.id]; if (!r || !r.h || r.l > 2) return false; return r.h.some(h => h[1] >= 3); });
+    // ratés puis réussis (sortis de « À revoir »)
+    const fixed = items.filter(it => { const r = S().items[it.id]; return r && r.err > 0 && Engine.weakScore(it) <= 0; });
+    const worse = items.filter(it => { const r = S().diff[it.id]; return r && r.h && r.l >= 3 && r.h.some(h => h[1] <= 2); });
+    const chips = a => `<div class="chips">${a.slice(0, 30).map(it => `<span class="chip">${ar(Engine.head(it), 'sm')}</span>`).join('')}${a.length > 30 ? `<span class="chip">+${a.length - 30}</span>` : ''}</div>`;
+    return ids.size ? `<div class="prog3">
+      <div class="pg ok"><b>${fixed.length}</b><span>ratés → réussis</span>${chips(fixed)}</div>
+      <div class="pg up"><b>${better.length}</b><span>difficiles → faciles</span>${chips(better)}</div>
+      <div class="pg down"><b>${worse.length}</b><span>faciles → difficiles</span>${chips(worse)}</div></div>` : '';
+  }
   VIEWS.stats = () => {
     const keys = lastDays(30), D = S().days;
     const xp = keys.map(k => (D[k] || {}).xp || 0);
@@ -1431,6 +1553,15 @@
       <section class="panel"><h2>Où en sont tes mots</h2>
         <div class="stack">${[['m', mastered, 'Maîtrisés'], ['lr', learning, 'En cours'], ['f', fresh, 'Pas encore vus']].map(([c, v, l]) => v ? `<b class="${c}" style="flex:${v}" data-tip="${l} : ${v} mots (${Math.round(v / tot * 100)} %)"></b>` : '').join('')}</div>
         <div class="legend"><span><i class="m"></i>Maîtrisés · ${mastered}</span><span><i class="lr"></i>En cours · ${learning}</span><span><i class="f"></i>Pas encore vus · ${fresh}</span></div></section>
+      ${(() => {
+        const wk = weeksBack(8), all = catTotals(Object.keys(S().cdays)), cats = Object.keys(CAT_L).filter(c => all[c]);
+        const series = cats.map(c => { const per = wk.map(days => catTotals(days)[c] || [0, 0]); return { c, l: CAT_L[c], vals: per.map(v => (v[0] + v[1] ? v[0] / (v[0] + v[1]) : null)), ns: per.map(v => v[0] + v[1]) }; });
+        return `<section class="panel"><h2>${ico('target')} Points forts et points faibles</h2><p class="muted small">Ta réussite dans chaque type de question, du plus faible au plus fort.</p>${strengthRows(all, CAT_L)}
+          ${Object.keys(FORM_L).some(f => all[f]) ? `<h3>Conjugaison en détail</h3>${strengthRows(all, FORM_L)}` : ''}</section>
+          <section class="panel"><h2>${ico('chart')} Courbes de progression</h2><p class="muted small">Réussite par semaine (8 dernières semaines) pour chaque type de question.</p>${series.length ? lineChart(wk.map(d => dfmt(d[0])), series) : '<p class="muted small">Les courbes apparaissent dès tes premières réponses.</p>'}</section>
+          <section class="panel"><h2>${ico('flame')} Difficulté : ton évolution</h2><p class="muted small">Les mots que tu as notés (Facile, Bon, Difficile, Très difficile), semaine par semaine.</p>
+          ${Object.keys(S().diff).length ? diffChart(wk) : '<p class="muted small">Note la difficulté après une réponse (examen, duel, cartes) pour voir cette courbe.</p>'}${progressPanels(items)}</section>`;
+      })()}
       <section class="panel"><h2>Maîtrise par texte</h2>${centerDecks().flatMap(d => d.lessons).map(l => { const m = Engine.lessonMastery(l); return `<div class="mrow"><span>${esc(l.title)}</span>${bar(m)}<b>${Math.round(m * 100)} %</b></div>`; }).join('') || '<p class="muted">Aucun texte.</p>'}</section>
       ${hard.length ? `<section class="panel"><h2>Mots les plus difficiles</h2>${hard.map(it => { const r = S().items[it.id]; return `<div class="mrow"><span>${ar(Engine.head(it), 'sm')} <small class="muted">${esc(it.fr)}</small></span><span class="muted small">${r.err} erreur${r.err > 1 ? 's' : ''} · ${r.ok} juste${r.ok > 1 ? 's' : ''}</span></div>`; }).join('')}</section>` : ''}
       ${Object.keys(S().rivals).length ? `<section class="panel"><div class="row between"><h2>Face à face</h2><button class="link" data-a="openRivals">Voir le bilan</button></div>
@@ -1468,19 +1599,31 @@
     const ids = raw ? raw.items.map((it, i) => it.id || `${L.id}:${i}`) : [];
     return ids.concat((Cloud.base.added[L.id] || []).map(it => it.id)).filter(id => S().hidden[id]);
   };
+  // filtre de la page « À revoir » : difficulté notée
+  const passMD = it => !S().missD || (S().diff[it.id] || {}).l === S().missD;
+  // réussis mais notés difficiles ou très difficiles
+  const hardOk = () => centerDecks().flatMap(d => d.lessons.flatMap(l => l.items)).filter((it, i, a) => a.findIndex(x => x.id === it.id) === i && Engine.weakScore(it) <= 0 && (S().diff[it.id] || {}).l >= 3);
   VIEWS.missed = () => {
-    const groups = weakByLesson(), total = groups.reduce((a, g) => a + g.items.length, 0);
-    if (!total) return `<div class="page-h"><h1>À revoir</h1></div><div class="done">${doneIcon('check', 'ok')}<h1>Aucun mot à revoir</h1><p class="muted">Les mots que tu rates (révision, examen, jeux, duel) arrivent ici tout de suite. Ils en sortent quand tu les réussis à nouveau.</p></div>`;
+    const all = weakByLesson(), groups = all.map(g => Object.assign({}, g, { items: g.items.filter(passMD) })).filter(g => g.items.length);
+    const total = groups.reduce((a, g) => a + g.items.length, 0), allN = all.reduce((a, g) => a + g.items.length, 0), hok = hardOk();
+    const fix = S().sheet ? `<button class="btn sm" data-a="go" data-to="sheetFix">${ico('check')}Corriger ma fiche faite à la main</button>` : '';
+    const witem = it => `<div class="witem">${ar(Engine.head(it), 'md')}<span class="muted small">${esc(it.fr || '')}</span><span class="wtags">${missChips(it.id)}${diffTag(it.id)}</span><button class="icon sm" data-a="weakDone" data-id="${esc(it.id)}" data-tip="Je le sais maintenant : retirer de la liste" aria-label="Retirer">${ico('check')}</button></div>`;
+    const hokBox = hok.length ? `<section class="panel"><div class="row between wrap"><h2>${ico('flame')} Réussis mais difficiles (${hok.length})</h2><button class="btn sm" data-a="hardOkCram">${ico('zap')}Les réviser</button></div>
+      <p class="muted small">Tu les as réussis, mais tu les as notés « Difficile » ou « Très difficile ».</p><div class="chips">${hok.slice(0, 40).map(it => `<span class="chip">${ar(Engine.head(it), 'sm')} ${diffTag(it.id)}</span>`).join('')}</div></section>` : '';
+    if (!allN) return `<div class="page-h"><h1>À revoir</h1>${fix}</div><div class="done">${doneIcon('check', 'ok')}<h1>Aucun mot à revoir</h1><p class="muted">Les mots que tu rates (révision, examen, jeux, duel) arrivent ici tout de suite. Ils en sortent quand tu les réussis à nouveau.</p></div>${hokBox}`;
     const decks = [...new Set(groups.map(g => g.d))];
-    return `<div class="page-h"><h1>À revoir</h1><p class="muted">Tous les mots que tu as ratés, en révision, à l'examen, dans les jeux ou en duel. Un mot sort de la liste quand tu le réussis à nouveau.</p></div>
+    const nD = l => all.reduce((a, g) => a + g.items.filter(it => (S().diff[it.id] || {}).l === l).length, 0);
+    return `<div class="page-h"><h1>À revoir</h1><p class="muted">Tous les mots que tu as ratés, en révision, à l'examen, dans les jeux ou en duel, avec la partie ratée (masdar, pluriel, présent…). En les révisant, tu es interrogé exactement sur cette partie. Un mot sort de la liste quand tu le réussis à nouveau.</p>${fix}</div>
+      <section class="panel"><h3>Difficulté que tu as notée</h3>${seg('missOpt', 'missD', [[0, `Toutes (${allN})`], ...DIFF.map(([l, t]) => [l, `${t} (${nD(l)})`])], S().missD || 0)}</section>
       <section class="panel"><div class="row between wrap"><h2>${ico('target', 'red')} ${total} mot${total > 1 ? 's' : ''} à revoir</h2>
-        <div class="row wrap"><button class="btn primary" data-a="weakCram" data-id="">${ico('zap')}Réviser tout</button><button class="btn" data-a="weakDrill" data-id="">${ico('exam')}Tout sur chaque mot</button><button class="btn" data-a="pdfOpen" data-id="">${ico('download')}Télécharger en PDF</button></div></div></section>
+        <div class="row wrap"><button class="btn primary" data-a="weakCram" data-id="" ${total ? '' : 'disabled'}>${ico('zap')}Réviser les parties ratées</button><button class="btn" data-a="weakDrill" data-id="" ${total ? '' : 'disabled'}>${ico('exam')}Tout sur chaque mot</button><button class="btn" data-a="pdfOpen" data-id="">${ico('download')}Fiche PDF</button></div></div></section>
       ${decks.map(d => `<h2 class="sec">${ar(d.title, 'sm')} <small class="muted">${esc(d.subtitle || '')}</small></h2>
         ${groups.filter(g => g.d === d).map(g => `<section class="panel wlesson"><div class="row between wrap"><div><b>${esc(g.l.title)}</b> <small class="koc">${g.items.length} à revoir</small></div>
           <div class="row wrap"><button class="btn sm" data-a="weakCram" data-id="${esc(g.l.id)}">${ico('zap')}Réviser</button><button class="btn sm ghost" data-a="weakDrill" data-id="${esc(g.l.id)}">${ico('exam')}Tout sur chaque mot</button><button class="icon sm" data-a="pdfOpen" data-id="${esc(g.l.id)}" data-tip="Télécharger ce texte en PDF" aria-label="PDF">${ico('download')}</button></div></div>
-          <div class="wlist">${g.items.map(it => `<div class="witem">${ar(Engine.head(it), 'md')}<span class="muted small">${esc(it.fr || '')}</span><button class="icon sm" data-a="weakDone" data-id="${esc(it.id)}" data-tip="Je le sais maintenant : retirer de la liste" aria-label="Retirer">${ico('check')}</button></div>`).join('')}</div></section>`).join('')}`).join('')}`;
+          <div class="wlist">${g.items.map(witem).join('')}</div></section>`).join('')}`).join('')}
+      ${hokBox}`;
   };
-  const weakOf = lid => (lid ? weakByLesson().filter(g => g.l.id === lid) : weakByLesson()).flatMap(g => g.items);
+  const weakOf = lid => (lid ? weakByLesson().filter(g => g.l.id === lid) : weakByLesson()).flatMap(g => g.items).filter(passMD);
   // ---- fiches PDF : révision (avec réponses) ou contrôle (à compléter), par catégorie ----
   const loadScript = src => new Promise((ok, ko) => { const x = document.createElement('script'); x.src = src; x.onload = ok; x.onerror = ko; document.head.appendChild(x); });
   // chaque mot arabe dans sa propre case : le rendu en image perd sinon les espaces et l'ordre droite → gauche
@@ -1499,7 +1642,22 @@
     prep: { t: 'Prépositions', ar: 'حَرْف الجَرّ', pool: its => Engine.expandPreps(its).filter(it => it.t === 'verb' && it.prep),
       cols: [{ h: 'الفِعْل', v: it => it.madi, ar: 1, w: 1 }, { h: 'Sens', v: it => it.prepFr || it.fr, sm: 1 }, { h: 'حَرْف الجَرّ', v: it => it.prep, ar: 1, ans: 1 }, { h: 'مِثَال', v: it => it.prepEx, ar: 1, ex: 1, rev: 1 }] }
   };
-  const PCAT_KEYS = ['tr', 'pl', 'conj', 'ant', 'syn', 'prep'];
+  // « Mes fautes » : une ligne par case ratée (le mot donné, ce qu'on demande, la réponse)
+  const missGF = it => (['w', 'madi'].includes(it._f) ? 'fr' : Engine.headF(it));
+  const missAns = it => (it._f === 'prep' ? Engine.parsePreps(it).map(e => e.p).join(' / ') || it.prep : it[it._f]);
+  Object.assign(PCAT, {
+    ms: { t: 'Masdar', ar: 'المَصْدَر', pool: its => its.filter(it => it.t === 'verb' && it.masdar),
+      cols: [{ h: 'الفِعْل', v: it => it.madi, ar: 1, w: 1 }, { h: 'المَصْدَر', v: it => it.masdar, ar: 1, ans: 1 }, { h: 'Sens', v: it => it.fr, sm: 1 }] },
+    sent: { t: 'Phrases à trous', ar: 'أَكْمِلِ الجُمْلَة', pool: its => its.map(it => { const b = Engine.blankOf(it); return b ? Object.assign({}, it, { _s: b.sentence.replace('____', '…………'), _a: b.word }) : null; }).filter(Boolean),
+      cols: [{ h: 'الجُمْلَة', v: it => it._s, ar: 1 }, { h: 'الكَلِمَة النَّاقِصَة', v: it => it._a, ar: 1, ans: 1 }, { h: 'Sens', v: it => it.fr, sm: 1 }] },
+    miss: { t: 'Mes fautes', ar: 'أَخْطَائِي', weak: 1,
+      pool: its => its.flatMap(it => Store.weakFields(it.id).filter(f => f !== 'blank' && f !== 'fem' && it[f]).map(f => Object.assign({}, it, { _f: f }))),
+      cols: [{ h: 'المُعْطَى', v: it => it[missGF(it)], ar: it => F[missGF(it)].isAr, w: 1 }, { h: 'On demande', v: it => FLAB(it._f), sm: 1 }, { h: 'الجَوَاب', v: missAns, ar: it => F[it._f].isAr, ans: 1 }, { h: 'Sens', v: it => (it._f === 'fr' || it._f === 'w' || it._f === 'madi' ? '' : it.fr), sm: 1 }] }
+  });
+  const PCAT_KEYS = ['miss', 'tr', 'pl', 'conj', 'ms', 'ant', 'syn', 'prep', 'sent'];
+  const isArC = (c, it) => (typeof c.ar === 'function' ? c.ar(it) : !!c.ar);
+  // cases interrogées par chaque catégorie (pour corriger une fiche faite à la main)
+  const PFIELDS = { tr: () => ['fr'], pl: () => ['pl'], conj: it => ['mud', 'amr', 'masdar'].filter(f => it[f]), ms: () => ['masdar'], ant: () => ['ant'], syn: () => ['syn'], prep: () => ['prep'], sent: () => ['blank'], miss: it => [it._f] };
   const pdfSrcItems = () => (S().pdf.src === 'weak' ? weakOf(V.lid || '') : Engine.itemsFor(sel()));
   function pdfRows(cat, items) {
     const p = S().pdf, rows = PCAT[cat].pool(items);
@@ -1509,28 +1667,31 @@
   }
   function pdfSheet() {
     const p = S().pdf, items = pdfSrcItems(), test = p.kind === 'test', weak = p.src === 'weak';
-    const cats = PCAT_KEYS.filter(k => p.cats.includes(k)), secs = cats.map(k => ({ k, rows: pdfRows(k, items) })).filter(x => x.rows.length);
+    const cats = PCAT_KEYS.filter(k => p.cats.includes(k) && (!PCAT[k].weak || weak)), secs = cats.map(k => ({ k, rows: pdfRows(k, items) })).filter(x => x.rows.length);
     const total = secs.reduce((a, x) => a + x.rows.length, 0);
-    const cell = (c, it) => { const v = c.v(it); return v ? (c.ar ? aw(v) : esc(v)) : '<span class="nil">—</span>'; };
+    const cell = (c, it) => { const v = c.v(it); return v ? (isArC(c, it) ? aw(v) : esc(v)) : '<span class="nil">—</span>'; };
     const src = weak ? (V.lid && LIB.lessons[V.lid] ? 'Mes mots ratés · ' + LIB.lessons[V.lid].title : 'Mes mots ratés') : (ids => (ids.length > 3 ? ids.length + ' textes' : ids.map(id => (LIB.lessons[id] || {}).title).filter(Boolean).join(' · ')))(sel());
     const sec = x => {
       const C = PCAT[x.k], cols = C.cols.filter(c => !(test && c.rev));
       return `<section class="ps-sec k-${x.k}"><div class="ps-h">${aw(C.ar)}<span>${esc(C.t)}</span><em>${x.rows.length}</em></div>
         <table><thead><tr><th class="c-n">#</th>${cols.map(c => `<th class="${c.ans ? 'c-ans' : ''} ${c.sm ? 'c-sm' : ''}">${/[؀-ۿ]/.test(c.h) ? aw(c.h) : esc(c.h)}</th>`).join('')}${weak && !test ? '<th class="c-e">✗</th>' : ''}</tr></thead>
-        <tbody>${x.rows.map((it, n) => `<tr><td class="c-n">${n + 1}</td>${cols.map(c => test && c.ans ? '<td class="blank"></td>' : `<td class="${c.w ? 'c-w' : ''} ${c.ans ? 'c-ans' : ''} ${c.sm ? 'c-sm' : ''} ${c.ex ? 'c-ex' : ''} ${c.ar ? 'r' : ''}">${cell(c, it)}</td>`).join('')}${weak && !test ? `<td class="c-e"><b class="h${Math.min(3, Math.max(1, (S().items[it.id] || { err: 1 }).err))}">${(S().items[it.id] || { err: 0 }).err}</b></td>` : ''}</tr>`).join('')}</tbody></table></section>`;
+        <tbody>${x.rows.map((it, n) => `<tr><td class="c-n">${n + 1}</td>${cols.map(c => test && c.ans ? '<td class="blank"><span class="lead"></span></td>' : `<td class="${c.w ? 'c-w' : ''} ${c.ans ? 'c-ans' : ''} ${c.sm ? 'c-sm' : ''} ${c.ex ? 'c-ex' : ''} ${isArC(c, it) ? 'r' : ''}">${cell(c, it)}</td>`).join('')}${weak && !test ? `<td class="c-e"><b class="h${Math.min(3, Math.max(1, (S().items[it.id] || { err: 1 }).err))}">${(S().items[it.id] || { err: 0 }).err}</b></td>` : ''}</tr>`).join('')}</tbody></table></section>`;
     };
     const key = test && p.key ? `<div class="ps-key"><div class="ps-kh">${aw('التَّصْحِيح')}<b>Corrigé</b></div>${secs.map(x => {
       const cols = PCAT[x.k].cols.filter(c => c.ans);
-      return `<div class="ps-ks k-${x.k}"><b>${esc(PCAT[x.k].t)}</b><div class="ps-kl">${x.rows.map((it, n) => `<span><i>${n + 1}</i>${cols.map(c => (c.ar ? aw(c.v(it) || '—') : esc(c.v(it) || '—'))).join('<s>·</s>')}</span>`).join('')}</div></div>`;
+      return `<div class="ps-ks k-${x.k}"><b>${esc(PCAT[x.k].t)}</b><div class="ps-kl">${x.rows.map((it, n) => `<span><i>${n + 1}</i>${cols.map(c => (isArC(c, it) ? aw(c.v(it) || '—') : esc(c.v(it) || '—'))).join('<s>·</s>')}</span>`).join('')}</div></div>`;
     }).join('')}</div>` : '';
     const html = `<div class="ps-top ${test ? 'test' : ''}"><div><div class="ps-ar">${aw(test ? 'اِخْتِبَار' : 'وَرَقَةُ مُرَاجَعَة')}</div><h1>${test ? 'Contrôle' : 'Fiche de révision'} · ${esc(secs.map(x => PCAT[x.k].t).join(', '))}</h1>
         <p>${esc(src)} · ${total} question${total > 1 ? 's' : ''} · ${new Date().toLocaleDateString()}${p.order === 'random' ? ' · ordre aléatoire' : ''}</p></div>
         ${test ? `<div class="ps-name"><span>Nom : ________________</span><span>Note : ______ / ${total}</span></div>` : ''}</div>
       ${secs.map(sec).join('')}${key}<div class="ps-foot">Murājaʿa</div>`;
-    return { html, total, name: (test ? 'controle-' : 'revision-') + secs.map(x => x.k).join('-') + '-' + new Date().toISOString().slice(0, 10) + '.pdf' };
+    // fiche à faire à la main : gardée pour la corriger ensuite dans l'appli
+    const sheet = test ? { at: Date.now(), title: secs.map(x => PCAT[x.k].t).join(', '), secs: secs.map(x => ({ k: x.k, rows: x.rows.map(it => ({ id: it.id, fs: PFIELDS[x.k](it), g: String(PCAT[x.k].cols[0].v(it) || ''), a: PCAT[x.k].cols.filter(c => c.ans).map(c => c.v(it) || '—').join(' · ') })) })) } : null;
+    return { sheet, html, total, name: (test ? 'controle-' : 'revision-') + secs.map(x => x.k).join('-') + '-' + new Date().toISOString().slice(0, 10) + '.pdf' };
   }
   async function pdfDownload(btn) {
-    const { html, total, name } = pdfSheet();
+    const { html, total, name, sheet: sh } = pdfSheet();
+    if (sh) { S().sheet = sh; Store.save(); }
     if (!total) { toast('Rien à mettre dans la fiche'); return; }
     const sheet = document.createElement('div'); sheet.className = 'pdfsheet'; sheet.innerHTML = html;
     if (btn) btn.disabled = true;
@@ -1558,24 +1719,63 @@
   }
   VIEWS.pdf = () => {
     const p = S().pdf, weak = p.src === 'weak', items = pdfSrcItems(), nWeak = weakOf('').length;
-    const cnt = k => PCAT[k].pool(items).length;
-    const total = PCAT_KEYS.filter(k => p.cats.includes(k)).reduce((a, k) => a + cnt(k), 0);
+    const cnt = k => PCAT[k].pool(items).length, keys = PCAT_KEYS.filter(k => !PCAT[k].weak || weak);
+    const total = keys.filter(k => p.cats.includes(k)).reduce((a, k) => a + cnt(k), 0);
     const lid = weak && V.lid && LIB.lessons[V.lid];
     return `<div class="page-h"><h1>Télécharger en PDF</h1><p class="muted">Une fiche à imprimer ou à garder sur ton téléphone : en révision avec les réponses, ou en contrôle à compléter, sur une seule catégorie (les contraires, les prépositions…) ou plusieurs.</p></div>
       <section class="panel"><h2 class="step"><i>1</i>Quels mots ?</h2>${seg('pdfOpt', 'src', [['sel', 'Les textes choisis'], ['weak', `Mes mots ratés (${nWeak})`]], p.src)}
         ${weak ? (lid ? `<p class="muted small">Seulement : <b>${esc(lid.title)}</b> · <button class="link" data-a="pdfAllWeak">tous mes mots ratés</button></p>` : '') : picker()}</section>
-      <section class="panel"><h2 class="step"><i>2</i>Quoi ?</h2><div class="wchips">${PCAT_KEYS.map(k => {
+      <section class="panel"><h2 class="step"><i>2</i>Quoi ?</h2><div class="wchips">${keys.map(k => {
         const n = cnt(k);
         return `<button class="wchip ${p.cats.includes(k) ? 'on' : ''} ${n ? '' : 'empty'}" data-a="pdfCat" data-k="${k}">${ico(CAT_ICON[k])}<b>${esc(PCAT[k].t)}</b><small>${n} mot${n > 1 ? 's' : ''}</small><i class="tick">${ico('check')}</i></button>`;
-      }).join('')}</div><p class="muted small">Prépositions : le verbe et son sens sont écrits, il faut trouver la préposition.</p></section>
+      }).join('')}</div><p class="muted small">Prépositions : le verbe et son sens sont écrits, il faut trouver la préposition.${weak ? ' « Mes fautes » : une ligne par partie ratée (le masdar, le pluriel…), exactement ce que tu as raté.' : ''}</p></section>
       <section class="panel"><h2 class="step"><i>3</i>Type de fiche</h2>
         ${seg('pdfOpt', 'kind', [['rev', 'Révision (avec les réponses)'], ['test', 'Contrôle (à compléter)']], p.kind)}
-        ${p.kind === 'test' ? `<h3>Corrigé</h3>${seg('pdfOpt', 'key', [[true, 'À la fin, sur une page à part'], [false, 'Sans corrigé']], p.key)}` : ''}
+        ${p.kind === 'test' ? `<h3>Corrigé</h3>${seg('pdfOpt', 'key', [[true, 'À la fin, sur une page à part'], [false, 'Sans corrigé']], p.key)}
+          <p class="muted small">Une fois la fiche faite à la main, corrige-la dans l'appli (Juste / Faux ligne par ligne) : les fautes vont dans « À revoir » avec la partie ratée.${S().sheet ? ` <button class="link" data-a="go" data-to="sheetFix">Corriger ma dernière fiche</button>` : ''}</p>` : ''}
         <h3>Ordre des mots</h3>${seg('pdfOpt', 'order', [['book', 'Ordre du livre'], ['random', 'Aléatoire'], ...(weak ? [['err', 'Les plus ratés d’abord']] : [])], weak || p.order !== 'err' ? p.order : 'book')}</section>
       <div class="cta-bar"><div class="cta-info"><b>${total}</b> ligne${total > 1 ? 's' : ''}<small>${p.kind === 'test' ? 'Contrôle' : 'Révision'}</small></div>
         <button class="btn primary lg" data-a="pdfGo" ${total ? '' : 'disabled'}>${ico('download')}Télécharger</button></div>`;
   };
 
+  /* ---- corriger une fiche faite à la main ---- */
+  const txv = v => (/[؀-ۿ]/.test(v) ? ar(v, 'md') : esc(v));
+  VIEWS.sheetFix = () => {
+    const sh = S().sheet;
+    if (!sh) return `<div class="done"><h1>Aucune fiche à corriger</h1><p class="muted">Télécharge d'abord une fiche en mode Contrôle.</p><button class="btn primary" data-a="go" data-to="missed">Retour</button></div>`;
+    V.fx = V.fx || {};
+    const total = sh.secs.reduce((a, x) => a + x.rows.length, 0), nBad = Object.values(V.fx).filter(Boolean).length;
+    return `<button class="link back" data-a="go" data-to="missed">${ico('back')}À revoir</button>
+      <div class="page-h"><h1>Corriger ma fiche</h1><p class="muted">${esc(sh.title)} · ${new Date(sh.at).toLocaleDateString(I18N.loc())}${sh.fixed ? ' · déjà corrigée une fois' : ''}. Compare chaque ligne avec ta copie et touche <b>Faux</b> là où tu t'es trompé. Les fautes vont dans « À revoir », avec la partie ratée.</p></div>
+      ${sh.secs.map((x, si) => `<section class="panel corr"><h3>${esc((PCAT[x.k] || { t: x.k }).t)}</h3>${x.rows.map((r, ri) => { const k = si + '-' + ri, bad = !!V.fx[k];
+        return `<div class="fxrow ${bad ? 'ko' : ''}"><span class="pn">${ri + 1}</span><div class="fxg">${txv(r.g)}</div><div class="fxa">${txv(r.a)}</div><button class="omark ${bad ? 'ko' : 'ok'}" data-a="fxTog" data-k="${k}">${bad ? ico('x') + 'Faux' : ico('check') + 'Juste'}</button></div>`; }).join('')}</section>`).join('')}
+      <div class="cta-bar"><div class="cta-info"><b>${nBad}</b> faute${nBad > 1 ? 's' : ''}<small>${total} lignes</small></div><button class="btn primary lg" data-a="fxSave">Enregistrer la correction</button></div>`;
+  };
+  /* ---- traduction de texte (fin de niveau) ---- */
+  VIEWS.trans = () => {
+    const T = window.TRANS || {}, decks = centerDecks().filter(d => T[d.id]);
+    if (!decks.length) return `<div class="done"><h1>Pas encore de texte</h1><p class="muted">La traduction de fin de niveau existe pour le niveau préparatoire et le niveau 1.</p><button class="btn primary" data-a="go" data-to="exam">Retour</button></div>`;
+    if (!decks.some(d => d.id === V.trDeck)) V.trDeck = decks[0].id;
+    const tr = T[V.trDeck], dir = V.trDir || 'fr2ar', pi = Math.min(V.trPart || 0, tr.parts.length - 1), p = tr.parts[pi];
+    const st = S().trans || {}, key = p.lid + ':' + dir, rec = st[key], L = LIB.lessons[p.lid];
+    const toAr = dir === 'fr2ar', src = toAr ? p.fr : p.ar, model = toAr ? p.ar : p.fr;
+    const draft = (V.trTxt || {})[key] || '';
+    const voc = L ? L.items.map(it => `<span class="tvoc">${ar(it.ar || it.madi || it.w || '', 'sm')}${it.pl ? `<small>${ar(it.pl, 'sm')}</small>` : ''}<em>${esc(it.fr || '')}</em></span>`).join('') : '';
+    return `<button class="link back" data-a="go" data-to="examSetup">${ico('back')}Examen</button>
+      <div class="page-h"><h1>Traduction de texte</h1><p class="muted">${esc(tr.title)}. Chaque paragraphe reprend tous les mots du texte, avec leur pluriel et leur synonyme. Traduis-le, puis compare avec la correction.</p></div>
+      <section class="panel"><div class="seg">${decks.map(d => `<button class="${d.id === V.trDeck ? 'on' : ''}" data-a="trSet" data-k="trDeck" data-v="${esc(d.id)}">${esc(d.subtitle || d.id)}</button>`).join('')}</div>
+        <div class="seg"><button class="${toAr ? 'on' : ''}" data-a="trSet" data-k="trDir" data-v="fr2ar">Français → Arabe</button><button class="${toAr ? '' : 'on'}" data-a="trSet" data-k="trDir" data-v="ar2fr">Arabe → Français</button></div>
+        <div class="tparts">${tr.parts.map((x, i) => { const r = st[x.lid + ':' + dir]; return `<button class="tpart ${i === pi ? 'on' : ''} ${r ? (r.ok ? 'ok' : 'ko') : ''}" data-a="trSet" data-k="trPart" data-v="${i}">${i + 1}</button>`; }).join('')}</div></section>
+      <section class="panel"><h3>${esc(L ? L.title : 'Texte ' + (pi + 1))}</h3>
+        <div class="tsrc ${toAr ? '' : 'rtl'}" ${toAr ? '' : 'dir="rtl" lang="ar"'}>${esc(src)}</div>
+        <textarea class="tin ${toAr ? 'rtl' : ''}" ${toAr ? 'dir="rtl" lang="ar"' : ''} data-key="${esc(key)}" rows="9" placeholder="${toAr ? 'اكتب الترجمة هنا…' : 'Écris ta traduction ici…'}">${esc(draft)}</textarea>
+        <div class="row wrap"><button class="btn primary" data-a="trShow">${ico('check')}Voir la correction</button><button class="btn ghost" data-a="trPdf">${ico('download')}Imprimer le texte</button></div>
+        ${rec ? `<p class="muted small">Dernière fois : ${rec.ok ? 'bien traduit' : 'à retravailler'} (${new Date(rec.at).toLocaleDateString(I18N.loc())})</p>` : ''}</section>
+      ${V.trShow === key ? `<section class="panel corr"><h3>Correction</h3><div class="tsrc ${toAr ? 'rtl' : ''}" ${toAr ? 'dir="rtl" lang="ar"' : ''}>${esc(model)}</div>
+        <h4>Mots du texte à retrouver</h4><div class="tvocs">${voc}</div>
+        <div class="row wrap"><button class="btn" data-a="trRate" data-ok="1">${ico('check')}Bien traduit</button><button class="btn ghost" data-a="trRate" data-ok="0">${ico('x')}À retravailler</button></div>
+        <p class="muted small">Tu peux aussi envoyer une photo de ta traduction écrite à la main dans la conversation avec Claude pour une correction détaillée.</p></section>` : ''}`;
+  };
   VIEWS.words = () => {
     if (V.lesson && LIB.lessons[V.lesson]) return lessonView();
     const decks = centerDecks(), base = decks.filter(d => !d.user), mine = decks.filter(d => d.user);
@@ -1796,7 +1996,7 @@
       q.hidden.forEach(f => { V.cur[f].ok = true; });
       V.score += nWrong; r.ok = true;
       if (V.lives != null) V.lives++;
-      if (!V.duel) { const it = S().items[q.item.id]; if (it && it.err) { it.err--; it.ok++; Store.save(); } }
+      if (!V.duel) { const it = S().items[q.item.id]; if (it && it.err) { it.err--; it.ok++; } const fs = S().fstat[q.item.id] || {}; Object.values(fs).forEach(x => { if (x.last === 0 && x.err) { x.err--; x.ok++; x.last = 1; } }); Store.save(); }
       render();
     },
     toggleOsk: () => { S().settings.osk = !S().settings.osk; Store.save(); render(); },
@@ -1815,7 +2015,7 @@
       if (next >= 0) { V.built.push(next); V.hints++; }
       render(); anaCheck();
     },
-    anaSkip: () => { V.fb = { ok: false, reveal: true }; Store.answer(V.q.item.id, false); FX.sound.bad(); render(); later(anaNext, 1500); },
+    anaSkip: () => { V.fb = { ok: false, reveal: true }; Store.answer(V.q.item.id, false); missF(V.q); FX.sound.bad(); render(); later(anaNext, 1500); },
     duelTab: b => { V.tab = b.dataset.tab; render(); },
     openRivals: () => go('duel', { tab: 'rivals' }),
     duelOpt: b => { V.d[b.dataset.k] = parseV(b.dataset.v); V.code = null; render(); },
@@ -1867,16 +2067,26 @@
     liveSubmit: () => submitLive(false),
     liveReviewMissed: () => {
       if (!V.room) return;
-      const st = V.room.settings, seen = new Set();
-      const items = [...(V.room.state === 'done' ? liveMissed(V.room) : []), ...missedItems()].filter(it => !seen.has(it.id) && seen.add(it.id));
-      let list = Engine.cards(items, { what: st.what || S().rev.what, dir: st.dir || 'both' });
-      if (!list.length) list = Engine.cards(items, { what: { tr: true }, dir: 'both' });
+      const fm = {}, add = (id, fs) => { fm[id] = fm[id] || new Set(); fs.forEach(f => fm[id].add(f)); };
+      if (V.room.state === 'done') myMisses(V.room).forEach(({ q, a }) => add(q.item.id, q.hidden.filter(f => !caseOk(a, f))));
+      Object.entries(V.missedF || {}).forEach(([id, fs]) => add(id, fs));
+      const items = Object.keys(fm).map(id => LIB.items[id]).filter(Boolean);
+      const list = Engine.cardsForFields(items, it => [...(fm[it.id] || [])]);
       if (!list.length) { toast('Aucun mot à réviser'); return; }
       history.replaceState(null, '', location.pathname);
       go('flash', { mode: 'cram', q: Engine.shuffle(list), i: 0, flip: false, n: 0, xp: 0, total: list.length, known: 0, unknown: 0, seen: {} });
     },
     liveStop: () => { if (!V.room || !confirm('Arrêter la partie ? Vous restez tous les deux dans la salle et pouvez en relancer une.')) return; Cloud.rematch(V.code, Object.assign({}, V.room.settings)).catch(e => toast(e.message)); },
     oralShow: () => { V.shown = V.qi; FX.sound.flip(); render(); },
+    oralMark: b => { V.marks = V.marks || {}; const f = b.dataset.f; V.marks[f] = V.marks[f] === false ? true : false; FX.sound.tap(); render(); },
+    // difficulté notée par celui qui interroge : envoyée à celui qui répond (avant ou après « Juste / Faux »)
+    oralRate: b => {
+      if (!V.room) return;
+      const l = +b.dataset.l, roles = oralRoles(V.room, V.qi), p = V.room.players[roles.ans] || {}, a = p.ans && p.ans[V.qi];
+      if (a) Cloud.rate(V.code, V.qi, roles.ans, l).catch(e => toast(e.message)); else { V.oralD = V.oralD === l ? null : l; render(); }
+      FX.sound.tap();
+    },
+    rate: b => { const id = b.dataset.id, l = +b.dataset.l; V.rated = V.rated || {}; V.rated[id] = l; Store.rate(id, l, b.dataset.ok === '' ? null : b.dataset.ok === '1'); FX.sound.tap(); render(); },
     oralJudge: b => {
       if (!V.room || V.judging === V.qi) return;
       if (V.paused) return;
@@ -1884,7 +2094,11 @@
       const speed = V.room.settings.mode === 'speed', ms = speed ? Date.now() - V.t0 : 0;
       const pts = ok ? 100 + (speed ? Math.round(100 * Math.max(0, 1 - ms / SPEED_REF)) : 0) : 0;
       V.judging = V.qi;
-      Cloud.judge(V.code, V.qi, roles.ans, { ok, n: ok ? q.hidden.length : 0, pts, ms, oral: true })
+      const mk = V.marks || {}, anyBad = q.hidden.some(f => mk[f] === false);
+      const fr = Object.fromEntries(q.hidden.map(f => [f, ok ? 1 : anyBad ? (mk[f] === false ? 0 : 1) : 0]));
+      const pay = { ok, n: Object.values(fr).filter(Boolean).length, pts, ms, oral: true, f: fr };
+      if (V.oralD) pay.d = V.oralD;
+      Cloud.judge(V.code, V.qi, roles.ans, pay)
         .then(() => (ok ? FX.sound.ok() : FX.sound.bad())).catch(e => { V.judging = null; toast(e.message); });
     },
     liveRematch: () => { const st = withWeak(Object.assign({}, V.room.settings, { seed: Math.floor(Math.random() * 2 ** 31) })); if (st.what) st.cards = liveCardList(st); Cloud.rematch(V.code, st); },
@@ -1914,13 +2128,47 @@
     },
     planRedo: b => { const s = V.result.secs.find(x => x.key === b.dataset.k); const items = [...new Set(s.qs.filter(x => !x.ok).map(x => LIB.items[x.q.item.id]).filter(Boolean))]; const dr = V.drill; V.done = false; if (dr) startDrill(items, [s.key]); else startPaper(items, { sections: [s.key], size: 'all' }); },
     redoWrong: () => { const items = [...new Set(V.result.secs.flatMap(s => s.qs.filter(x => !x.ok).map(x => LIB.items[x.q.item.id])).filter(Boolean))]; const secs = V.result.secs.filter(s => s.pct < 1).map(s => s.key); const dr = V.drill; V.done = false; if (dr) startDrill(items, secs); else startPaper(items, { sections: secs, size: 'all' }); },
+    trSet: b => { const k = b.dataset.k; V[k] = k === 'trPart' ? +b.dataset.v : b.dataset.v; if (k !== 'trPart') V.trPart = k === 'trDeck' ? 0 : V.trPart; V.trShow = null; render(); },
+    trShow: () => { const t = app.querySelector('.tin'); if (t) (V.trTxt = V.trTxt || {})[t.dataset.key] = t.value; V.trShow = t && t.dataset.key; render(); },
+    trRate: b => {
+      const t = app.querySelector('.tin'); if (!t) return;
+      const st = S().trans || (S().trans = {}); st[t.dataset.key] = { ok: b.dataset.ok === '1', at: Date.now(), txt: t.value.slice(0, 4000) };
+      Store.save(); if (b.dataset.ok === '1') gain(10); FX.sound.tap(); toast(b.dataset.ok === '1' ? 'Bravo, texte validé' : 'Noté, à retravailler'); render();
+    },
+    trPdf: () => {
+      const tr = (window.TRANS || {})[V.trDeck]; if (!tr) return;
+      const toAr = (V.trDir || 'fr2ar') === 'fr2ar';
+      const w = window.open('', '_blank'); if (!w) return toast('Autorise les fenêtres pour imprimer');
+      w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(tr.title)}</title><style>body{font:15px/1.7 system-ui;max-width:760px;margin:24px auto;color:#222}h1{font-size:20px}h2{font-size:15px;margin:22px 0 6px;color:#7a5a12}.ar{font:22px/2 'Amiri','Noto Naskh Arabic',serif;direction:rtl}.lines{border-bottom:1px dotted #999;height:34px}</style><h1>${esc(tr.title)} · ${toAr ? 'Français → Arabe' : 'Arabe → Français'}</h1>${tr.parts.map((p, i) => `<h2>${i + 1}. ${esc((LIB.lessons[p.lid] || {}).title || '')}</h2><div class="${toAr ? '' : 'ar'}">${esc(toAr ? p.fr : p.ar)}</div>${'<div class="lines"></div>'.repeat(8)}`).join('')}`);
+      w.document.close(); setTimeout(() => w.print(), 400);
+    },
+    fxTog: b => { V.fx = V.fx || {}; V.fx[b.dataset.k] = !V.fx[b.dataset.k]; FX.sound.tap(); render(); },
+    fxSave: () => {
+      const sh = S().sheet; if (!sh) return;
+      // un mot peut être dans plusieurs parties : une faute quelque part compte, même s'il est juste ailleurs
+      let bad = 0; const per = {};
+      sh.secs.forEach((x, si) => x.rows.forEach((r, ri) => {
+        const ok = !(V.fx || {})[si + '-' + ri]; if (!ok) bad++;
+        const o = (per[r.id] = per[r.id] || {}); r.fs.forEach(f => { o[f] = (o[f] ?? true) && ok; });
+      }));
+      for (const [id, o] of Object.entries(per)) { Store.answer(id, Object.values(o).every(Boolean)); for (const [f, ok] of Object.entries(o)) Store.answerF(id, f, ok, null); }
+      sh.fixed = Date.now(); V.fx = {}; Store.save(); gain(10);
+      toast(bad ? `${bad} faute${bad > 1 ? 's' : ''} ajoutée${bad > 1 ? 's' : ''} à « À revoir »` : 'Sans faute, bravo !'); go('missed');
+    },
+    missOpt: b => { S().missD = parseV(b.dataset.v); Store.save(); FX.sound.tap(); render(); },
+    hardOkCram: () => {
+      const list = Engine.shuffle(Engine.cards(hardOk(), { dir: 'both', what: { tr: true, conj: true, ms: true, pl: true, ant: true, syn: true, prep: true } }));
+      if (!list.length) { toast('Rien à réviser ici'); return; }
+      go('flash', { mode: 'cram', q: list, i: 0, flip: false, n: 0, xp: 0, total: list.length, known: 0, unknown: 0, seen: {} });
+    },
     weakCram: b => {
-      const list = Engine.shuffle(Engine.cards(weakOf(b.dataset.id), { dir: 'both', what: { tr: true, conj: true, pl: true, ant: true, syn: true, prep: true } }));
+      // seulement les cases ratées de chaque mot (le masdar, le pluriel…)
+      const list = Engine.shuffle(Engine.cardsForFields(weakOf(b.dataset.id), it => Store.weakFields(it.id)));
       if (!list.length) { toast('Rien à réviser ici'); return; }
       go('flash', { mode: 'cram', q: list, i: 0, flip: false, n: 0, xp: 0, total: list.length, known: 0, unknown: 0, seen: {} });
     },
     weakDrill: b => startDrill(weakOf(b.dataset.id), Object.keys(Engine.DRILL)),
-    pdfOpen: b => { S().pdf.src = b.dataset.src || 'weak'; if (S().pdf.src !== 'weak' && S().pdf.order === 'err') S().pdf.order = 'book'; Store.save(); go('pdf', { lid: b.dataset.id || '' }); },
+    pdfOpen: b => { S().pdf.src = b.dataset.src || 'weak'; if (S().pdf.src === 'weak' && !S().pdf.cats.includes('miss')) S().pdf.cats.unshift('miss'); if (S().pdf.src !== 'weak' && S().pdf.order === 'err') S().pdf.order = 'book'; Store.save(); go('pdf', { lid: b.dataset.id || '' }); },
     pdfOpt: b => { S().pdf[b.dataset.k] = parseV(b.dataset.v); if (S().pdf.src !== 'weak' && S().pdf.order === 'err') S().pdf.order = 'book'; Store.save(); render(); },
     pdfCat: b => { const c = S().pdf.cats, k = b.dataset.k, i = c.indexOf(k); if (i >= 0) c.splice(i, 1); else c.push(k); Store.save(); render(); },
     pdfAllWeak: () => { V.lid = ''; render(); },
@@ -1931,7 +2179,7 @@
     reviseWeak: b => {
       const d = centerDecks().find(x => x.id === b.dataset.id); if (!d) return;
       const items = Engine.weakItems([...new Map(d.lessons.flatMap(l => l.items).map(it => [it.id, it])).values()]);
-      const list = Engine.shuffle(Engine.cards(items, { dir: 'both', what: { tr: true, conj: true, pl: true, ant: true, syn: true, prep: true } }));
+      const list = Engine.shuffle(Engine.cardsForFields(items, it => Store.weakFields(it.id)));
       if (!list.length) { toast('Rien à réviser ici'); return; }
       go('flash', { mode: 'cram', q: list, i: 0, flip: false, n: 0, xp: 0, total: list.length, known: 0, unknown: 0, seen: {} });
     },
@@ -2057,6 +2305,7 @@
   let prevT = null;
   app.addEventListener('input', e => {
     const t = e.target;
+    if (t.classList.contains('tin')) { (V.trTxt = V.trTxt || {})[t.dataset.key] = t.value; return; }
     if (t.classList.contains('pin') && V.name === 'paper') {
       (V.ans[t.dataset.q] = V.ans[t.dataset.q] || {})[t.dataset.f] = t.value;
       const done = V.answered(), total = V.secs.reduce((a, s) => a + s.qs.length, 0);

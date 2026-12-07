@@ -27,6 +27,7 @@ const Engine = (() => {
   const CATS = {
     tr: { label: 'Traduction' },
     conj: { label: 'Conjugaison' },
+    ms: { label: 'Masdar' },
     pl: { label: 'Pluriel' },
     ant: { label: 'Contraires' },
     syn: { label: 'Synonymes / sens en arabe' },
@@ -36,6 +37,9 @@ const Engine = (() => {
     arfr: { label: 'Arabe → Français', cat: 'tr' },
     frar: { label: 'Français → Arabe', cat: 'tr' },
     forms: { label: 'Conjugaison', cat: 'conj' },
+    masdar: { label: 'Verbe → Masdar', cat: 'ms' },
+    mud1: { label: 'Passé → Présent', cat: 'conj', only: true },
+    amr1: { label: 'Passé → Impératif', cat: 'conj', only: true },
     plural: { label: 'Singulier → Pluriel', cat: 'pl' },
     plural_r: { label: 'Pluriel → Singulier', cat: 'pl' },
     ant: { label: 'Mot → Contraire', cat: 'ant' },
@@ -135,6 +139,9 @@ const Engine = (() => {
       case 'arfr': return it.fr ? { p: [h], a: ['fr'] } : null;
       case 'frar': return it.fr ? { p: ['fr'], a: [h] } : null;
       case 'forms': return it.t === 'verb' && it.mud ? { p: ['madi'], a: ['mud', 'amr', 'masdar'].filter(f => it[f]) } : null;
+      case 'masdar': return it.t === 'verb' && it.masdar ? { p: ['madi'], a: ['masdar'] } : null;
+      case 'mud1': return it.t === 'verb' && it.mud ? { p: ['madi'], a: ['mud'] } : null;
+      case 'amr1': return it.t === 'verb' && it.amr ? { p: ['madi'], a: ['amr'] } : null;
       case 'plural': return it.pl ? { p: [h], a: ['pl'] } : null;
       case 'plural_r': return null; // jamais pluriel → singulier (trop facile : on retrouve la racine)
       case 'ant': return it.ant ? { p: [h], a: ['ant'] } : null;
@@ -148,6 +155,7 @@ const Engine = (() => {
     const k = [];
     if (what.tr) { if (dir !== 'fr') k.push('arfr'); if (dir !== 'ar') k.push('frar'); }
     if (what.conj) k.push('forms');
+    if (what.ms) k.push('masdar');
     for (const c of ['pl', 'ant', 'syn']) if (what[c]) {
       // pluriel : toujours singulier → pluriel (jamais l'inverse, trop facile)
       if (c === 'pl') { k.push('plural'); continue; }
@@ -177,8 +185,24 @@ const Engine = (() => {
     }
     return out;
   }
+  /* ---- révision ciblée : on redemande exactement la case ratée (le masdar, le pluriel…) ---- */
+  const F2K = { fr: ['arfr'], w: ['frar'], madi: ['frar'], blank: ['arfr'], fem: ['arfr'], mud: ['mud1'], amr: ['amr1'], masdar: ['masdar'], pl: ['plural'], ant: ['ant'], syn: ['syn'], prep: ['prep0', 'prep1', 'prep2', 'prep3'] };
+  // fieldsOf(it) → cases ratées ; sans détail (anciens résultats) : une carte au hasard sur tout le mot
+  function cardsForFields(items, fieldsOf) {
+    const out = [], seen = new Set();
+    const all = { tr: true, conj: true, ms: true, pl: true, ant: true, syn: true, prep: true };
+    for (const it of items) {
+      const fs = (fieldsOf && fieldsOf(it)) || [];
+      const ks = [...new Set(fs.flatMap(f => F2K[f] || []))];
+      const cs = [];
+      for (const k of ks) { const s = spec(k, it); if (s) cs.push({ id: it.id + '|' + k, kind: k, item: s.item || it, p: s.p, a: s.a }); }
+      if (!cs.length) cs.push(...cards([it], { what: all, dir: 'both' }));
+      cs.forEach(c => { if (!seen.has(c.id)) { seen.add(c.id); out.push(c); } });
+    }
+    return out;
+  }
   function catCount(items, cat) {
-    const ks = Object.keys(KINDS).filter(k => KINDS[k].cat === cat);
+    const ks = Object.keys(KINDS).filter(k => KINDS[k].cat === cat && !KINDS[k].only);
     return items.filter(it => ks.some(k => spec(k, it))).length;
   }
   function srsQueue(list, random = (S().rev || {}).order !== 'book') {
@@ -220,7 +244,7 @@ const Engine = (() => {
     return o;
   }
   function mastery(it) {
-    const ks = Object.keys(KINDS).filter(k => spec(k, it));
+    const ks = Object.keys(KINDS).filter(k => !KINDS[k].only && spec(k, it));
     if (!ks.length) return 0;
     let s = 0, n = 0;
     for (const k of ks) { const c = S().cards[it.id + '|' + k]; if (c) { s += Math.min(c.ivl, 21) / 21; n++; } }
@@ -228,7 +252,12 @@ const Engine = (() => {
   }
   const lessonMastery = L => (L.items.length ? L.items.reduce((a, it) => a + mastery(it), 0) / L.items.length : 0);
   // mot « à revoir » : raté plus souvent qu'il n'a été réussi depuis
-  const weakScore = it => { const r = S().items[it.id]; return r && r.err > 0 ? r.err - r.ok * 0.5 : 0; };
+  // une case ratée la dernière fois (le masdar…) garde le mot dans la liste jusqu'à ce qu'elle soit réussie
+  const weakScore = it => {
+    const r = S().items[it.id], sc = r && r.err > 0 ? r.err - r.ok * 0.5 : 0;
+    const fs = S().fstat && S().fstat[it.id];
+    return fs && Object.values(fs).some(x => x.last === 0) ? Math.max(sc, 0.5) : sc;
+  };
   const weakItems = items => items.filter(it => weakScore(it) > 0);
   function enemies(n = 8) {
     return Object.values(LIB.items).map(it => ({ it, score: weakScore(it) }))
@@ -394,6 +423,7 @@ const Engine = (() => {
   const SECTIONS = {
     tr: { title: 'Vocabulaire', desc: 'Traduis les mots (dans les deux sens).' },
     conj: { title: 'Conjugaison', desc: 'Complète le tableau : passé, présent, impératif, masdar.' },
+    ms: { title: 'Masdar', desc: 'Donne le masdar (المصدر) de chaque verbe.' },
     pl: { title: 'Pluriels', desc: 'Donne le pluriel du mot.' },
     ant: { title: 'Contraires', desc: 'Donne le contraire de chaque mot.' },
     syn: { title: 'Sens en arabe', desc: 'Donne le synonyme ou le sens en arabe (المعنى).' },
@@ -406,6 +436,7 @@ const Engine = (() => {
     switch (key) {
       case 'tr': return its.filter(it => it.fr && head(it)).flatMap(it => [{ it, given: headF(it), hidden: ['fr'] }, { it, given: 'fr', hidden: [headF(it)] }]);
       case 'conj': return its.filter(it => it.t === 'verb' && it.mud).map(it => { const fs = ['madi', 'mud', 'amr', 'masdar'].filter(f => it[f]); return { it, given: 'madi', hidden: fs.filter(f => f !== 'madi') }; });
+      case 'ms': return its.filter(it => it.t === 'verb' && it.masdar).map(it => ({ it, given: 'madi', hidden: ['masdar'] }));
       case 'pl': return its.filter(it => it.pl).map(it => ({ it, given: headF(it), hidden: ['pl'] }));
       case 'ant': return its.filter(it => it.ant && head(it)).map(it => ({ it, given: headF(it), hidden: ['ant'] }));
       case 'syn': return its.filter(it => it.syn && head(it)).map(it => ({ it, given: headF(it), hidden: ['syn'] }));
@@ -448,6 +479,7 @@ const Engine = (() => {
   const DRILL = {
     tr: { title: 'Traduction', desc: 'Donne le sens de chaque mot.' },
     conj: { title: 'Conjugaison', desc: 'Complète le tableau : passé, présent, impératif, masdar.' },
+    ms: { title: 'Masdar', desc: 'Donne le masdar (المصدر) de chaque verbe.' },
     pl: { title: 'Pluriels', desc: 'Donne le pluriel de chaque mot.' },
     ant: { title: 'Contraires', desc: 'Donne le contraire de chaque mot.' },
     syn: { title: 'Sens en arabe', desc: 'Donne le sens en arabe (المعنى) ou le synonyme de chaque mot, verbes compris.' },
@@ -460,6 +492,7 @@ const Engine = (() => {
         return fr ? { it, given: 'fr', hidden: [headF(it)] } : { it, given: headF(it), hidden: ['fr'] };
       });
       case 'conj': return items.filter(it => it.t === 'verb' && it.mud).map(it => ({ it, given: 'madi', hidden: ['mud', 'amr', 'masdar'].filter(f => it[f]) }));
+      case 'ms': return items.filter(it => it.t === 'verb' && it.masdar).map(it => ({ it, given: 'madi', hidden: ['masdar'] }));
       case 'pl': return items.filter(it => it.pl && it.t !== 'verb').map(it => ({ it, given: headF(it), hidden: ['pl'] }));
       case 'ant': return items.filter(it => it.ant && head(it)).map(it => ({ it, given: headF(it), hidden: ['ant'] }));
       case 'syn': return items.filter(it => it.syn && head(it)).map(it => ({ it, given: headF(it), hidden: ['syn'] }));
@@ -488,6 +521,7 @@ const Engine = (() => {
   const PAIRS = {
     tr: [['w', 'fr'], ['fr', 'w'], ['madi', 'fr'], ['fr', 'madi']],
     conj: [['madi', 'mud'], ['madi', 'masdar'], ['madi', 'amr'], ['masdar', 'madi'], ['mud', 'amr']],
+    ms: [['madi', 'masdar']],
     pl: [['w', 'pl']],
     ant: [['w', 'ant'], ['ant', 'w']],
     syn: [['w', 'syn'], ['syn', 'w']],
@@ -554,7 +588,7 @@ const Engine = (() => {
 
   return {
     FIELDS, TYPES, CATS, KINDS, PAIRS, CENTERS, SECTIONS, HURUF, build, get LIB() { return LIB; }, head, headF, examFields, itemsFor,
-    parsePreps, expandPreps, spec, cards, catCount, srsQueue, srsStats, selectCards, countWhich, mastery, lessonMastery, enemies, weakScore, weakItems, DRILL, drillCount, makeDrill,
+    parsePreps, expandPreps, spec, cards, cardsForFields, catCount, srsQueue, srsStats, selectCards, countWhich, mastery, lessonMastery, enemies, weakScore, weakItems, DRILL, drillCount, makeDrill,
     rng32, shuffle, bag, options, rootTraps, makeExam, qsFromCards, blankOf, sectionCount, makePaper,
     pairsFor, playable, gameQ, tfQ, anagramQ, enc, dec
   };
