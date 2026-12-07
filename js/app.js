@@ -1253,7 +1253,7 @@
       const last = V.qi + 1 >= V.qs.length;
       return `${quit}${head}${pauseBox}${card}
         ${reveal ? `<div class="reveal">${res(m, myA)}${o ? res(o, oA) : ''}
-            ${o && oA ? rateRow(q.item.id, oA.ok, 'oppRate', oA.d || null, `Pour ${esc(o.name)}, c’était :`).replace(/data-a="oppRate"/g, `data-a="oppRate" data-qi="${V.qi}"`) : ''}
+            ${o && oA ? rateRow(q.item.id, oA.ok, 'oppRate', oA.d || (oA.ok ? null : 3), `Pour ${esc(o.name)}, c’était :`).replace(/data-a="oppRate"/g, `data-a="oppRate" data-qi="${V.qi}"`) : ''}
             ${myA.d ? `<p class="muted small center">${o ? esc(o.name) : 'Ton binôme'} a noté ta réponse : <span class="dtag d${myA.d}">${esc(diffName(myA.d))}</span></p>` : ''}
             ${q.item.ex ? `<div class="ex">${ar(q.item.ex)}</div>` : ''}
             ${manual ? `<button class="btn primary lg wide" data-a="liveNext" ${V.paused ? 'disabled' : ''}>${last ? 'Voir les résultats' : 'Question suivante'} ${ico('arrow')}</button><p class="muted small center">Le premier qui clique fait passer les deux joueurs.</p>`
@@ -1270,6 +1270,8 @@
     return `<div class="ptabs live">${parts.map((p, i) => { const done = Math.max(0, Math.min(p.n, V.qi - p.from)), on = V.qi >= p.from && V.qi < p.from + p.n;
       return `<span class="pt ${on ? 'on' : ''} ${done === p.n ? 'full' : ''}"><b>${i + 1}</b><span>${esc(CATS[p.c].label)}</span><small>${done}/${p.n}</small></span>`; }).join('')}</div>`;
   }
+  // un seul clic : juste + difficulté (facile, bon, difficile, très difficile). « Faux » = difficile d'office.
+  const judgeOk = (dis = '') => `<div class="jok"><small>Juste, et c'était :</small><div class="jrow">${DIFF.map(([l, t, cl]) => `<button class="btn lg rt ${cl}" data-a="oralJudge" data-v="1" data-d="${l}" ${dis}>${ico('check')}${t}</button>`).join('')}</div></div>`;
   function liveOral(r, quit) {
     const st = r.settings, q = V.qs[V.qi], it = q.item, roles = oralRoles(r, V.qi);
     const asking = roles.ask === Cloud.uid(), ansP = r.players[roles.ans] || {}, a = ansP.ans && ansP.ans[V.qi];
@@ -1291,7 +1293,7 @@
       const inRound = V.qi + 1 - roles.start, roundN = roles.end - roles.start;
       const head = `${scoreboard(r)}${turn}<div class="livebar"><span class="cnt">Manche ${roles.idx + 1}/${roles.nRounds} · mot ${inRound}/${roundN}</span><span class="role ${asking ? 'ask' : 'ans'}">${role}</span><span class="timer chrono ${V.paused ? 'paused' : ''}">${ico(V.paused ? 'pause' : 'clock')}<b id="lt">${fmtChrono(roundElapsed(r))}</b></span></div>`;
       const res = a ? `<div class="reveal"><div class="rr ${a.ok ? 'ok' : 'ko'}">${avatar(ansP)}<b>${name(roles.ans)}</b><span>${a.ok ? `juste · ${(a.ms / 1000).toFixed(1)} s` : 'faux'}</span><em>+${a.pts}</em></div></div>`
-        : asking ? `<div class="judge top"><button class="btn lg danger" data-a="oralJudge" data-v="0" ${V.paused ? 'disabled' : ''}>${ico('x')}Faux</button><button class="btn lg success" data-a="oralJudge" data-v="1" ${V.paused ? 'disabled' : ''}>${ico('check')}Juste</button></div>`
+        : asking ? `<div class="judge top col">${judgeOk(V.paused ? 'disabled' : '')}<button class="btn lg danger wide" data-a="oralJudge" data-v="0" ${V.paused ? 'disabled' : ''}>${ico('x')}Faux <small>(noté difficile)</small></button></div>`
         : `<div class="waiting">${avatar(r.players[roles.ask] || {})}<span>Vite ! ${name(roles.ask)} valide ta réponse</span><span class="dots"><i></i><i></i><i></i></span></div>`;
       return `${quit}${head}${pauseBox}${asking ? res : ''}<div class="${V.paused ? 'frozen' : ''}">${card}</div>${asking ? '' : res}`;
     }
@@ -1301,8 +1303,8 @@
         ${st.adv === 'manual' ? `<button class="btn primary lg wide" data-a="liveNext">${last ? 'Voir les résultats' : 'Question suivante'} ${ico('arrow')}</button><p class="muted small center">Le premier qui clique fait passer les deux joueurs.</p>` : '<p class="muted small center">Question suivante dans un instant…</p>'}</div>`;
     else if (asking) ctl = V.shown === V.qi
       ? `${multi ? `<p class="muted small center">Touche sous chaque case pour la marquer <b>Faux</b>. ${nBad ? `${nBad} case${nBad > 1 ? 's' : ''} fausse${nBad > 1 ? 's' : ''}.` : ''}</p>` : '<p class="muted small center">Tout est juste ?</p>'}
-        ${rateRow(it.id, null, 'oralRate', V.oralD || null, `Difficulté pour ${(r.players[roles.ans] || {}).name || 'ton binôme'} (facultatif) :`)}
-        <div class="judge">${nBad ? `<button class="btn lg danger wide" data-a="oralJudge" data-v="0">${ico('x')}Valider : ${nBad} faute${nBad > 1 ? 's' : ''}</button>` : `<button class="btn lg danger" data-a="oralJudge" data-v="0">${ico('x')}Faux</button><button class="btn lg success" data-a="oralJudge" data-v="1">${ico('check')}Juste</button>`}</div>`
+        ${nBad ? `${rateRow(it.id, false, 'oralRate', V.oralD || 3, `Difficulté pour ${(r.players[roles.ans] || {}).name || 'ton binôme'} :`)}<div class="judge"><button class="btn lg danger wide" data-a="oralJudge" data-v="0">${ico('x')}Valider : ${nBad} faute${nBad > 1 ? 's' : ''}</button></div>`
+          : `<div class="judge col">${judgeOk()}<button class="btn lg danger wide" data-a="oralJudge" data-v="0">${ico('x')}Faux <small>(noté difficile)</small></button></div>`}`
       : `<button class="btn primary lg wide" data-a="oralShow">${ico('eye')}Voir la réponse</button><p class="muted small center">Écoute d'abord la réponse de ${name(roles.ans)}, puis dévoile.</p>`;
     else ctl = `<div class="waiting">${avatar(r.players[roles.ask] || {})}<span>${name(roles.ask)} écoute ta réponse</span><span class="dots"><i></i><i></i><i></i></span></div>`;
     return `${quit}${scoreboard(r)}<div class="livebar"><span class="cnt">Question ${V.qi + 1}/${V.qs.length}</span><span class="role ${asking ? 'ask' : 'ans'}">${role}</span></div>${card}${ctl}`;
@@ -1344,7 +1346,7 @@
     const mineD = Object.values((mine() || {}).ans || {}).filter(a => a.d).length;
     return `<section class="panel left mdet"><h2>${ico('star')} Noter les réponses de ${esc(o.name)}</h2><p class="muted small">Pour chaque mot, dis si c'était facile, bon, difficile ou très difficile pour ${esc(o.name)}. Ses notes arrivent dans son « À revoir » (filtre par difficulté) et ses statistiques. ${mineD ? `<b>${esc(o.name)} a noté ${mineD} de tes réponses.</b>` : ''}</p>
       ${rows.map(({ q, i, a }) => { const it = q.item; return `<div class="cq ${a.ok ? 'ok' : 'ko'}"><div class="cqb"><div class="cg">${val(q.given, it[q.given], 'md')} ${ico('arrow')} ${q.hidden.map(f => val(f, it[f], 'md')).join(' · ')} <small class="muted">${a.ok ? 'réussi' : 'raté'}</small></div>
-        ${rateRow(it.id, a.ok, 'oppRate', a.d || null, '').replace(/data-a="oppRate"/g, `data-a="oppRate" data-qi="${i}"`)}</div></div>`; }).join('')}</section>`;
+        ${rateRow(it.id, a.ok, 'oppRate', a.d || (a.ok ? null : 3), '').replace(/data-a="oppRate"/g, `data-a="oppRate" data-qi="${i}"`)}</div></div>`; }).join('')}</section>`;
   }
   function liveResult(r) {
     const m = mine(), o = opp(), n = V.qs ? V.qs.length : r.settings.n;
@@ -1391,7 +1393,10 @@
     rv[res]++; rv.name = o.name; rv.photo = o.photo; rv.at = Date.now();
     rv.games = [...(rv.games || []), { at: Date.now(), me: m.score, them: o.score, n: r.settings.n }].slice(-30);
     S().rivals[o.id] = rv; S().liveDone.push(key);
-    for (const { q, a } of duelAnswered(r)) for (const f of q.hidden) Store.duelF(q.item.id, f, caseOk(a, f), q.given);
+    for (const { q, a } of duelAnswered(r)) {
+      for (const f of q.hidden) Store.duelF(q.item.id, f, caseOk(a, f), q.given);
+      if ((!a || !a.ok) && !(a && a.d)) { Store.rate(q.item.id, 3, false); Store.duelRate(q.item.id, 3); }
+    }
     const myOk = Object.values(m.ans || {}).filter(a => a.ok).length;
     Store.addXP(10 + myOk * 2 + (res === 'w' ? 15 : 0));
   }
@@ -2199,7 +2204,8 @@
       const mk = V.marks || {}, anyBad = q.hidden.some(f => mk[f] === false);
       const fr = Object.fromEntries(q.hidden.map(f => [f, ok ? 1 : anyBad ? (mk[f] === false ? 0 : 1) : 0]));
       const pay = { ok, n: Object.values(fr).filter(Boolean).length, pts, ms, oral: true, f: fr };
-      if (V.oralD) pay.d = V.oralD;
+      pay.d = b.dataset.d ? +b.dataset.d : V.oralD || (ok ? null : 3);
+      if (!pay.d) delete pay.d;
       Cloud.judge(V.code, V.qi, roles.ans, pay)
         .then(() => (ok ? FX.sound.ok() : FX.sound.bad())).catch(e => { V.judging = null; toast(e.message); });
     },
