@@ -466,7 +466,7 @@
 
   /* ----- Examen blanc : une vraie copie en plusieurs parties ----- */
   const SEC_ICON = { tr: 'globe', conj: 'repeat', ms: 'pen', pl: 'plural', antsyn: 'swap', ant: 'swap', syn: 'equal', prep: 'link', sent: 'book' };
-  const SEC_CATS = { tr: { tr: true }, conj: { conj: true }, ms: { ms: true }, pl: { pl: true }, antsyn: { ant: true, syn: true }, ant: { ant: true }, syn: { syn: true }, prep: { prep: true }, sent: { tr: true } };
+  const SEC_CATS = { tr: { tr: true }, conj: { conj: true }, ms: { ms: true }, mu: { mu: true }, am: { am: true }, pl: { pl: true }, antsyn: { ant: true, syn: true }, ant: { ant: true }, syn: { syn: true }, prep: { prep: true }, sent: { tr: true } };
   const lvlName = () => ({ none: 'souple (lettres seulement)', mudari: 'voyelle du muḍāriʿ exigée', strict: 'toutes les harakat' }[S().settings.harakat]);
   const fmtNote = n => (Math.round(n * 2) / 2).toLocaleString(I18N.loc());
   const mention = n => (n >= 16 ? 'Excellent' : n >= 14 ? 'Très bien' : n >= 12 ? 'Bien' : n >= 10 ? 'Assez bien' : 'À retravailler');
@@ -1149,7 +1149,7 @@
       }
     }
     if (data.state === 'playing') {
-      if (V.qi !== data.qi) { V.qi = data.qi; V.t0 = Date.now(); V.pick = {}; V.cur = null; V.sent = false; V.paused = null; V.oppSeen = null; V.marks = {}; V.oralD = null; V.judging = null; }
+      if (V.qi !== data.qi) { V.qi = data.qi; V.t0 = Date.now(); V.pick = {}; V.cur = null; V.sent = false; V.paused = null; V.oppSeen = null; V.marks = {}; V.oralD = null; V.judging = null; V.fauxPick = null; }
       const op = opp();
       if (op && op.ans && op.ans[data.qi] && V.oppSeen !== data.qi) { V.oppSeen = data.qi; if (!V.sent) { FX.sound.tap(); FX.buzz(30); } }
       // pause : le chrono est figé pour les deux joueurs
@@ -1166,7 +1166,7 @@
         later(() => { if (V.room && !V.room.paused && V.room.qi === qi) Cloud.advanceFrom(V.code, qi, V.qs.length).catch(console.warn); else V.advFor = null; }, st.mode === 'speed' ? 700 : isOral(st.mode) ? 1500 : 5000);
       }
     }
-    if (data.state === 'lobby') { later(() => pushMyWeak(false), 0); V.qs = null; V.qi = null; V.recorded = false; V.advFor = null; V.revealFor = null; V.paused = null; V.celebrated = false; V.judging = null; }
+    if (data.state === 'lobby') { later(() => pushMyWeak(false), 0); V.qs = null; V.qi = null; V.recorded = false; V.advFor = null; V.revealFor = null; V.paused = null; V.celebrated = false; V.judging = null; V.fauxPick = null; }
     if (data.state === 'done') recordLive(data);
     render();
   }
@@ -1297,8 +1297,12 @@
     // plusieurs cases : celui qui interroge marque chaque case juste ou fausse (on sait ensuite si c'est le masdar, le présent…)
     const fState = f => (a ? (a.ok ? true : a.f ? !!a.f[f] : false) : mk[f] !== false);
     const holes = q.hidden.map(f => `<div class="hole ${a && multi ? (fState(f) ? 'is-ok' : 'is-ko') : ''}">${askLabel(f, q.given)}${shown ? `<div class="oral-ans">${val(f, it[f], 'xl')}</div>
-      ${asking && !a && multi ? `<button class="omark ${mk[f] === false ? 'ko' : 'ok'}" data-a="oralMark" data-f="${f}">${mk[f] === false ? ico('x') + 'Faux' : ico('check') + 'Juste'}</button>` : ''}` : (asking ? `<button class="oral-mask tap" data-a="oralShow">${ico('lock')} Réponse cachée · touche pour voir</button>` : `<div class="oral-mask">${ico('mic')} Dis ta réponse</div>`)}</div>`).join('');
+      ${asking && !a && multi && (V.fauxPick === V.qi || !speed) ? `<button class="omark ${mk[f] === false ? 'ko' : 'ok'}" data-a="oralMark" data-f="${f}">${mk[f] === false ? ico('x') + 'Faux' : ico('check') + 'Juste'}</button>` : ''}` : (asking ? `<button class="oral-mask tap" data-a="oralShow">${ico('lock')} Réponse cachée · touche pour voir</button>` : `<div class="oral-mask">${ico('mic')} Dis ta réponse</div>`)}</div>`).join('');
     const nBad = q.hidden.filter(f => mk[f] === false).length;
+    // après « Faux » : on coche sous chaque case ce qui est faux (souvent le masdar), puis on valide
+    const fauxBox = () => `<div class="fauxbox"><p><b>${ico('x')}Faux :</b> touche <b>Faux</b> sous chaque partie ratée${nBad ? ` · <b>${nBad}</b> partie${nBad > 1 ? 's' : ''} fausse${nBad > 1 ? 's' : ''}` : ''}</p>
+      <div class="judge"><button class="btn lg danger" data-a="oralJudge" data-v="0" data-go="1" ${nBad ? '' : 'disabled'}>${ico('check')}Valider${nBad ? ` : ${q.hidden.filter(f => mk[f] === false).map(FLAB).join(', ')}` : ''}</button><button class="btn lg" data-a="oralJudge" data-v="0" data-go="1" data-all="1">${ico('x')}Tout est faux</button></div>
+      <button class="link" data-a="oralUnfaux">Annuler</button></div>`;
     const verdict = a => `<b class="vd ${a.ok ? 'ok' : 'ko'}">${a.ok ? ico('check') + 'Juste' : ico('x') + 'Faux'}</b>`;
     const rateBox = a => (asking
       ? `${rateBig('oralRate', a.ok, a.d, `${a.ok ? 'Juste' : 'Faux'}, et pour ${name(roles.ans)} c’était :`)}<p class="muted small center">${a.s ? `${name(roles.ans)} s’est noté : <span class="dtag d${a.s}">${esc(diffName(a.s))}</span>` : `${name(roles.ans)} se note aussi…`}</p>`
@@ -1313,9 +1317,10 @@
       const inRound = V.qi + 1 - roles.start, roundN = roles.end - roles.start;
       const head = `${scoreboard(r)}${turn}<div class="livebar"><span class="cnt">Manche ${roles.idx + 1}/${roles.nRounds} · mot ${inRound}/${roundN}</span><span class="role ${asking ? 'ask' : 'ans'}">${role}</span><span class="timer chrono ${V.paused ? 'paused' : ''}">${ico(V.paused ? 'pause' : 'clock')}<b id="lt">${fmtChrono(roundElapsed(r))}</b></span></div>`;
       const res = a ? `<div class="reveal"><div class="rr ${a.ok ? 'ok' : 'ko'}">${avatar(ansP)}<b>${name(roles.ans)}</b><span>${a.ok ? `juste · ${(a.ms / 1000).toFixed(1)} s` : 'faux'}</span><em>+${a.pts}</em></div>${rateBox(a)}${waitRate(a)}</div>`
-        : asking ? `<div class="judge top">${judgeBtns(V.paused ? 'disabled' : '')}</div>`
+        : asking ? (multi && V.fauxPick === V.qi ? fauxBox() : `<div class="judge top">${judgeBtns(V.paused ? 'disabled' : '')}</div>`)
         : `<div class="waiting">${avatar(r.players[roles.ask] || {})}<span>Vite ! ${name(roles.ask)} valide ta réponse</span><span class="dots"><i></i><i></i><i></i></span></div>`;
-      return `${quit}${head}${pauseBox}${asking ? res : ''}<div class="${V.paused ? 'frozen' : ''}">${card}</div>${asking ? '' : res}`;
+      const below = asking && !a && multi && V.fauxPick === V.qi;
+      return `${quit}${head}${pauseBox}${asking && !below ? res : ''}<div class="${V.paused ? 'frozen' : ''}">${card}</div>${asking ? (below ? res : '') : res}`;
     }
     if (a) ctl = `<div class="reveal"><div class="rr ${a.ok ? 'ok' : 'ko'}">${avatar(ansP)}<b>${name(roles.ans)}</b><span>${a.ok ? 'juste' : multi && a.f ? q.hidden.filter(f => !a.f[f]).map(FLAB).join(', ') + ' faux' : 'faux'}</span><em>+${a.pts}</em></div>
         ${rateBox(a)}${st.adv === 'manual' ? '' : waitRate(a)}
@@ -1323,8 +1328,7 @@
         ${st.adv === 'manual' ? `<button class="btn primary lg wide" data-a="liveNext">${last ? 'Voir les résultats' : 'Question suivante'} ${ico('arrow')}</button><p class="muted small center">Le premier qui clique fait passer les deux joueurs.</p>` : a.d && a.s ? '<p class="muted small center">Question suivante dans un instant…</p>' : ''}</div>`;
     else if (asking) ctl = V.shown === V.qi
       ? `${multi ? `<p class="muted small center">Touche sous chaque case pour la marquer <b>Faux</b>. ${nBad ? `${nBad} case${nBad > 1 ? 's' : ''} fausse${nBad > 1 ? 's' : ''}.` : ''}</p>` : '<p class="muted small center">Tout est juste ?</p>'}
-        ${nBad ? `<div class="judge"><button class="btn lg danger wide" data-a="oralJudge" data-v="0">${ico('x')}Valider : ${nBad} faute${nBad > 1 ? 's' : ''}</button></div>`
-          : `<div class="judge">${judgeBtns()}</div>`}`
+        ${multi && V.fauxPick === V.qi ? fauxBox() : `<div class="judge">${judgeBtns()}</div>`}`
       : `<button class="btn primary lg wide" data-a="oralShow">${ico('eye')}Voir la réponse</button><p class="muted small center">Écoute d'abord la réponse de ${name(roles.ans)}, puis dévoile.</p>`;
     else ctl = `<div class="waiting">${avatar(r.players[roles.ask] || {})}<span>${name(roles.ask)} écoute ta réponse</span><span class="dots"><i></i><i></i><i></i></span></div>`;
     return `${quit}${scoreboard(r)}<div class="livebar"><span class="cnt">Question ${V.qi + 1}/${V.qs.length}</span><span class="role ${asking ? 'ask' : 'ans'}">${role}</span></div>${card}${ctl}`;
@@ -1609,7 +1613,7 @@
       <div class="heat-leg"><span>Moins</span><i class="h0"></i><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i><span>Plus</span></div>`;
   }
   /* ---- points forts / faibles, courbes, difficulté ---- */
-  const CAT_L = { tr: 'Traduction', conj: 'Conjugaison', ms: 'Masdar', pl: 'Pluriel', ant: 'Contraires', syn: 'Sens en arabe', prep: 'Prépositions' };
+  const CAT_L = { tr: 'Traduction', conj: 'Conjugaison', ms: 'Masdar', mu: 'Moudari3', am: 'Amr', pl: 'Pluriel', ant: 'Contraires', syn: 'Sens en arabe', prep: 'Prépositions' };
   const FORM_L = { f_madi: 'Passé · الماضي', f_mud: 'Présent · المضارع', f_amr: 'Impératif · الأمر', f_masdar: 'Masdar · المصدر' };
   function catTotals(days) {
     const t = {};
@@ -1788,16 +1792,20 @@
   Object.assign(PCAT, {
     ms: { t: 'Masdar', ar: 'المَصْدَر', pool: its => its.filter(it => it.t === 'verb' && it.masdar),
       cols: [{ h: 'الفِعْل', v: it => it.madi, ar: 1, w: 1 }, { h: 'المَصْدَر', v: it => it.masdar, ar: 1, ans: 1 }, { h: 'Sens', v: it => it.fr, sm: 1 }] },
+    mu: { t: 'Moudari3', ar: 'المُضَارِع', pool: its => its.filter(it => it.t === 'verb' && it.mud),
+      cols: [{ h: 'الفِعْل', v: it => it.madi, ar: 1, w: 1 }, { h: 'المُضَارِع', v: it => it.mud, ar: 1, ans: 1 }, { h: 'Sens', v: it => it.fr, sm: 1 }] },
+    am: { t: 'Amr', ar: 'الأَمْر', pool: its => its.filter(it => it.t === 'verb' && it.amr),
+      cols: [{ h: 'الفِعْل', v: it => it.madi, ar: 1, w: 1 }, { h: 'الأَمْر', v: it => it.amr, ar: 1, ans: 1 }, { h: 'Sens', v: it => it.fr, sm: 1 }] },
     sent: { t: 'Phrases à trous', ar: 'أَكْمِلِ الجُمْلَة', pool: its => its.map(it => { const b = Engine.blankOf(it); return b ? Object.assign({}, it, { _s: b.sentence.replace('____', '…………'), _a: b.word }) : null; }).filter(Boolean),
       cols: [{ h: 'الجُمْلَة', v: it => it._s, ar: 1 }, { h: 'الكَلِمَة النَّاقِصَة', v: it => it._a, ar: 1, ans: 1 }, { h: 'Sens', v: it => it.fr, sm: 1 }] },
     miss: { t: 'Mes fautes', ar: 'أَخْطَائِي', weak: 1,
       pool: its => its.flatMap(it => Store.weakFields(it.id).filter(f => f !== 'blank' && f !== 'fem' && it[f]).map(f => Object.assign({}, it, { _f: f }))),
       cols: [{ h: 'المُعْطَى', v: it => it[missGF(it)], ar: it => F[missGF(it)].isAr, w: 1 }, { h: 'On demande', v: it => FLAB(it._f), sm: 1 }, { h: 'الجَوَاب', v: missAns, ar: it => F[it._f].isAr, ans: 1 }, { h: 'Sens', v: it => (it._f === 'fr' || it._f === 'w' || it._f === 'madi' ? '' : it.fr), sm: 1 }] }
   });
-  const PCAT_KEYS = ['miss', 'tr', 'pl', 'conj', 'ms', 'ant', 'syn', 'prep', 'sent'];
+  const PCAT_KEYS = ['miss', 'tr', 'pl', 'conj', 'ms', 'mu', 'am', 'ant', 'syn', 'prep', 'sent'];
   const isArC = (c, it) => (typeof c.ar === 'function' ? c.ar(it) : !!c.ar);
   // cases interrogées par chaque catégorie (pour corriger une fiche faite à la main)
-  const PFIELDS = { tr: () => ['fr'], pl: () => ['pl'], conj: it => ['mud', 'amr', 'masdar'].filter(f => it[f]), ms: () => ['masdar'], ant: () => ['ant'], syn: () => ['syn'], prep: () => ['prep'], sent: () => ['blank'], miss: it => [it._f] };
+  const PFIELDS = { tr: () => ['fr'], pl: () => ['pl'], conj: it => ['mud', 'amr', 'masdar'].filter(f => it[f]), ms: () => ['masdar'], mu: () => ['mud'], am: () => ['amr'], ant: () => ['ant'], syn: () => ['syn'], prep: () => ['prep'], sent: () => ['blank'], miss: it => [it._f] };
   const pdfSrcItems = () => (S().pdf.src === 'weak' ? weakOf(V.lid || '') : Engine.itemsFor(sel()));
   function pdfRows(cat, items) {
     const p = S().pdf, rows = PCAT[cat].pool(items);
@@ -2228,6 +2236,7 @@
     },
     liveStop: () => { if (!V.room || !confirm('Arrêter la partie ? Vous restez tous les deux dans la salle et pouvez en relancer une.')) return; Cloud.rematch(V.code, Object.assign({}, V.room.settings)).catch(e => toast(e.message)); },
     oralShow: () => { V.shown = V.qi; FX.sound.flip(); render(); },
+    oralUnfaux: () => { V.fauxPick = null; V.marks = {}; render(); },
     oralMark: b => { V.marks = V.marks || {}; const f = b.dataset.f; V.marks[f] = V.marks[f] === false ? true : false; FX.sound.tap(); render(); },
     // difficulté notée par celui qui interroge : envoyée à celui qui répond (avant ou après « Juste / Faux »)
     oralRate: b => {
@@ -2243,6 +2252,8 @@
       if (!V.room || V.judging === V.qi + ':' + V.room.qAt) return;
       if (V.paused) return;
       const ok = b.dataset.v === '1', roles = oralRoles(V.room, V.qi), q = V.qs[V.qi];
+      if (!ok && q.hidden.length > 1 && !b.dataset.go && !q.hidden.some(f => (V.marks || {})[f] === false)) { V.fauxPick = V.qi; V.shown = V.qi; V.marks = {}; FX.sound.tap(); render(); return; }
+      if (b.dataset.all) V.marks = {};
       const speed = V.room.settings.mode === 'speed', ms = speed ? Date.now() - V.t0 : 0;
       const pts = ok ? 100 + (speed ? Math.round(100 * Math.max(0, 1 - ms / SPEED_REF)) : 0) : 0;
       V.judging = V.qi + ':' + V.room.qAt;

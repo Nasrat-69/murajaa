@@ -28,6 +28,8 @@ const Engine = (() => {
     tr: { label: 'Traduction' },
     conj: { label: 'Conjugaison' },
     ms: { label: 'Masdar' },
+    mu: { label: 'Moudari3 (présent)' },
+    am: { label: 'Amr (impératif)' },
     pl: { label: 'Pluriel' },
     ant: { label: 'Contraires' },
     syn: { label: 'Synonymes / sens en arabe' },
@@ -38,8 +40,8 @@ const Engine = (() => {
     frar: { label: 'Français → Arabe', cat: 'tr' },
     forms: { label: 'Conjugaison', cat: 'conj' },
     masdar: { label: 'Verbe → Masdar', cat: 'ms' },
-    mud1: { label: 'Passé → Présent', cat: 'conj', only: true },
-    amr1: { label: 'Passé → Impératif', cat: 'conj', only: true },
+    mud1: { label: 'Passé → Moudari3', cat: 'mu' },
+    amr1: { label: 'Passé → Amr', cat: 'am' },
     plural: { label: 'Singulier → Pluriel', cat: 'pl' },
     plural_r: { label: 'Pluriel → Singulier', cat: 'pl' },
     ant: { label: 'Mot → Contraire', cat: 'ant' },
@@ -156,6 +158,8 @@ const Engine = (() => {
     if (what.tr) { if (dir !== 'fr') k.push('arfr'); if (dir !== 'ar') k.push('frar'); }
     if (what.conj) k.push('forms');
     if (what.ms) k.push('masdar');
+    if (what.mu) k.push('mud1');
+    if (what.am) k.push('amr1');
     for (const c of ['pl', 'ant', 'syn']) if (what[c]) {
       // pluriel : toujours singulier → pluriel (jamais l'inverse, trop facile)
       if (c === 'pl') { k.push('plural'); continue; }
@@ -190,7 +194,7 @@ const Engine = (() => {
   // fieldsOf(it) → cases ratées ; sans détail (anciens résultats) : une carte au hasard sur tout le mot
   function cardsForFields(items, fieldsOf) {
     const out = [], seen = new Set();
-    const all = { tr: true, conj: true, ms: true, pl: true, ant: true, syn: true, prep: true };
+    const all = { tr: true, conj: true, ms: true, mu: true, am: true, pl: true, ant: true, syn: true, prep: true };
     for (const it of items) {
       const fs = (fieldsOf && fieldsOf(it)) || [];
       const ks = [...new Set(fs.flatMap(f => F2K[f] || []))];
@@ -424,6 +428,8 @@ const Engine = (() => {
     tr: { title: 'Vocabulaire', desc: 'Traduis les mots (dans les deux sens).' },
     conj: { title: 'Conjugaison', desc: 'Complète le tableau : passé, présent, impératif, masdar.' },
     ms: { title: 'Masdar', desc: 'Donne le masdar (المصدر) de chaque verbe.' },
+    mu: { title: 'Moudari3', desc: 'Donne le présent (المضارع) de chaque verbe.' },
+    am: { title: 'Amr', desc: 'Donne l\'impératif (الأمر) de chaque verbe.' },
     pl: { title: 'Pluriels', desc: 'Donne le pluriel du mot.' },
     ant: { title: 'Contraires', desc: 'Donne le contraire de chaque mot.' },
     syn: { title: 'Sens en arabe', desc: 'Donne le synonyme ou le sens en arabe (المعنى).' },
@@ -437,6 +443,8 @@ const Engine = (() => {
       case 'tr': return its.filter(it => it.fr && head(it)).flatMap(it => [{ it, given: headF(it), hidden: ['fr'] }, { it, given: 'fr', hidden: [headF(it)] }]);
       case 'conj': return its.filter(it => it.t === 'verb' && it.mud).map(it => { const fs = ['madi', 'mud', 'amr', 'masdar'].filter(f => it[f]); return { it, given: 'madi', hidden: fs.filter(f => f !== 'madi') }; });
       case 'ms': return its.filter(it => it.t === 'verb' && it.masdar).map(it => ({ it, given: 'madi', hidden: ['masdar'] }));
+      case 'mu': return its.filter(it => it.t === 'verb' && it.mud).map(it => ({ it, given: 'madi', hidden: ['mud'] }));
+      case 'am': return its.filter(it => it.t === 'verb' && it.amr).map(it => ({ it, given: 'madi', hidden: ['amr'] }));
       case 'pl': return its.filter(it => it.pl).map(it => ({ it, given: headF(it), hidden: ['pl'] }));
       case 'ant': return its.filter(it => it.ant && head(it)).map(it => ({ it, given: headF(it), hidden: ['ant'] }));
       case 'syn': return its.filter(it => it.syn && head(it)).map(it => ({ it, given: headF(it), hidden: ['syn'] }));
@@ -480,6 +488,8 @@ const Engine = (() => {
     tr: { title: 'Traduction', desc: 'Donne le sens de chaque mot.' },
     conj: { title: 'Conjugaison', desc: 'Complète le tableau : passé, présent, impératif, masdar.' },
     ms: { title: 'Masdar', desc: 'Donne le masdar (المصدر) de chaque verbe.' },
+    mu: { title: 'Moudari3', desc: 'Donne le présent (المضارع) de chaque verbe.' },
+    am: { title: 'Amr', desc: 'Donne l\'impératif (الأمر) de chaque verbe.' },
     pl: { title: 'Pluriels', desc: 'Donne le pluriel de chaque mot.' },
     ant: { title: 'Contraires', desc: 'Donne le contraire de chaque mot.' },
     syn: { title: 'Sens en arabe', desc: 'Donne le sens en arabe (المعنى) ou le synonyme de chaque mot, verbes compris.' },
@@ -493,6 +503,8 @@ const Engine = (() => {
       });
       case 'conj': return items.filter(it => it.t === 'verb' && it.mud).map(it => ({ it, given: 'madi', hidden: ['mud', 'amr', 'masdar'].filter(f => it[f]) }));
       case 'ms': return items.filter(it => it.t === 'verb' && it.masdar).map(it => ({ it, given: 'madi', hidden: ['masdar'] }));
+      case 'mu': return items.filter(it => it.t === 'verb' && it.mud).map(it => ({ it, given: 'madi', hidden: ['mud'] }));
+      case 'am': return items.filter(it => it.t === 'verb' && it.amr).map(it => ({ it, given: 'madi', hidden: ['amr'] }));
       case 'pl': return items.filter(it => it.pl && it.t !== 'verb').map(it => ({ it, given: headF(it), hidden: ['pl'] }));
       case 'ant': return items.filter(it => it.ant && head(it)).map(it => ({ it, given: headF(it), hidden: ['ant'] }));
       case 'syn': return items.filter(it => it.syn && head(it)).map(it => ({ it, given: headF(it), hidden: ['syn'] }));
@@ -522,6 +534,8 @@ const Engine = (() => {
     tr: [['w', 'fr'], ['fr', 'w'], ['madi', 'fr'], ['fr', 'madi']],
     conj: [['madi', 'mud'], ['madi', 'masdar'], ['madi', 'amr'], ['masdar', 'madi'], ['mud', 'amr']],
     ms: [['madi', 'masdar']],
+    mu: [['madi', 'mud']],
+    am: [['madi', 'amr']],
     pl: [['w', 'pl']],
     ant: [['w', 'ant'], ['ant', 'w']],
     syn: [['w', 'syn'], ['syn', 'w']],

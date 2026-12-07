@@ -163,7 +163,7 @@ const Store = (() => {
   }
   /* ---- résultat de CHAQUE partie du mot : passé, présent, impératif, masdar, pluriel, contraire… ---- */
   // catégorie d'une case (pour les courbes) : le masdar a la sienne
-  const FCAT = (f, given) => (f === 'masdar' ? 'ms' : f === 'mud' || f === 'amr' ? 'conj' : f === 'madi' ? (given === 'fr' ? 'tr' : 'conj') : ['pl', 'ant', 'syn', 'prep'].includes(f) ? f : 'tr');
+  const FCAT = (f, given) => (f === 'masdar' ? 'ms' : f === 'mud' ? 'mu' : f === 'amr' ? 'am' : f === 'madi' ? (given === 'fr' ? 'tr' : 'conj') : ['pl', 'ant', 'syn', 'prep'].includes(f) ? f : 'tr');
   function answerF(itemId, f, ok, given) {
     const o = (S.fstat[itemId] = S.fstat[itemId] || {}), r = (o[f] = o[f] || { ok: 0, err: 0 });
     if (ok) r.ok++; else r.err++;
