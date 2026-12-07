@@ -1140,6 +1140,9 @@
         if (!q) continue;
         const sig = key + ':' + (a.ok ? 1 : 0) + ':' + (a.d || 0) + ':' + (a.s || 0);
         if (V.recD.has(sig)) continue; V.recD.add(sig);
+        // chaque réponse compte tout de suite (même si la partie est arrêtée en cours de route)
+        const seenK = (((S().dstat || {})[q.item.id] || {}).r || []).some(x => x[4] === key);
+        if (!seenK) for (const f of q.hidden) Store.duelF(q.item.id, f, caseOk(a, f), q.given);
         Store.duelRec(q.item.id, key, !!a.ok, a.d, a.s);
         const lv = a.s || a.d; V.recL = V.recL || {};
         if (lv && V.recL[key] !== lv) { V.recL[key] = lv; Store.rate(q.item.id, lv, !!a.ok); Store.duelRate(q.item.id, lv); }
@@ -1411,7 +1414,7 @@
     rv.games = [...(rv.games || []), { at: Date.now(), me: m.score, them: o.score, n: r.settings.n }].slice(-30);
     S().rivals[o.id] = rv; S().liveDone.push(key);
     for (const { q, i, a } of duelAnswered(r)) {
-      for (const f of q.hidden) Store.duelF(q.item.id, f, caseOk(a, f), q.given);
+      if (!a) for (const f of q.hidden) Store.duelF(q.item.id, f, false, q.given); // sans réponse ; les autres sont déjà comptées pendant la partie
       if ((!a || !a.ok) && !(a && (a.d || a.s))) { Store.rate(q.item.id, 3, false); Store.duelRate(q.item.id, 3); Store.duelRec(q.item.id, key + ':' + i, false, 3, 0); }
     }
     const myOk = Object.values(m.ans || {}).filter(a => a.ok).length;
