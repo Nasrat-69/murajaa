@@ -1113,6 +1113,29 @@
     let t = 0; for (let i = ro.start; i < V.qi; i++) if (ans[i]) t += ans[i].ms || 0;
     return t + (ans[V.qi] ? ans[V.qi].ms || 0 : V.paused ? liveLim() - V.paused.left : Date.now() - V.t0);
   }
+  // enregistre mes réponses d'une partie : stats, « À revoir », duel (juste/faux + notes), même si on arrête en cours
+  function recRoomAns(st, qs, ans) {
+    V.recAns = V.recAns || new Set(); V.recD = V.recD || new Set(); V.recL = V.recL || {};
+    for (const [k, a] of Object.entries(ans || {})) {
+      const key = V.code + ':' + st.seed + ':' + k, q = qs[k];
+      if (!q || !a) continue;
+      const seenK = (((S().dstat || {})[q.item.id] || {}).r || []).some(x => x[4] === key);
+      if (isOral(st.mode) && !V.recAns.has(key)) {
+        V.recAns.add(key);
+        if (!seenK) {
+          Store.answer(q.item.id, !!a.ok);
+          const res = Object.fromEntries(q.hidden.map(f => [f, a.ok ? true : a.f ? !!a.f[f] : false]));
+          recQ(q, res); if (!a.ok) noteMissed(q.item.id, q.hidden.filter(f => !res[f]));
+        }
+      }
+      const sig = key + ':' + (a.ok ? 1 : 0) + ':' + (a.d || 0) + ':' + (a.s || 0);
+      if (V.recD.has(sig)) continue; V.recD.add(sig);
+      if (!seenK) for (const f of q.hidden) Store.duelF(q.item.id, f, caseOk(a, f), q.given);
+      Store.duelRec(q.item.id, key, !!a.ok, a.d, a.s);
+      const lv = a.s || a.d;
+      if (lv && V.recL[key] !== lv) { V.recL[key] = lv; Store.rate(q.item.id, lv, !!a.ok); Store.duelRate(q.item.id, lv); }
+    }
+  }
   function onRoom(data, err) {
     if (V.name !== 'live') return;
     V.loading = false; V.room = data; V.err = err ? err.message : null;
@@ -1121,32 +1144,12 @@
     Call.attach(V.code, data);
     const st = data.settings;
     if (data.state !== 'lobby' && (!V.qs || V.seed !== st.seed)) { V.qs = liveQs(st); V.seed = st.seed; }
-    if (isOral(st.mode) && data.state !== 'lobby' && V.qs) {
-      const meP = data.players[Cloud.uid()]; V.recAns = V.recAns || new Set(); V.recD = V.recD || new Set();
-      for (const [k, a] of Object.entries((meP && meP.ans) || {})) {
-        const key = V.code + ':' + st.seed + ':' + k, q = V.qs[k];
-        if (!q) continue;
-        if (!V.recAns.has(key)) {
-          V.recAns.add(key); Store.answer(q.item.id, !!a.ok);
-          const res = Object.fromEntries(q.hidden.map(f => [f, a.ok ? true : a.f ? !!a.f[f] : false]));
-          recQ(q, res); if (!a.ok) noteMissed(q.item.id, q.hidden.filter(f => !res[f]));
-        }
-      }
-    }
-    if (data.state !== 'lobby' && V.qs) {
-      const meP = data.players[Cloud.uid()]; V.recD = V.recD || new Set();
-      for (const [k, a] of Object.entries((meP && meP.ans) || {})) {
-        const key = V.code + ':' + st.seed + ':' + k, q = V.qs[k];
-        if (!q) continue;
-        const sig = key + ':' + (a.ok ? 1 : 0) + ':' + (a.d || 0) + ':' + (a.s || 0);
-        if (V.recD.has(sig)) continue; V.recD.add(sig);
-        // chaque réponse compte tout de suite (même si la partie est arrêtée en cours de route)
-        const seenK = (((S().dstat || {})[q.item.id] || {}).r || []).some(x => x[4] === key);
-        if (!seenK) for (const f of q.hidden) Store.duelF(q.item.id, f, caseOk(a, f), q.given);
-        Store.duelRec(q.item.id, key, !!a.ok, a.d, a.s);
-        const lv = a.s || a.d; V.recL = V.recL || {};
-        if (lv && V.recL[key] !== lv) { V.recL[key] = lv; Store.rate(q.item.id, lv, !!a.ok); Store.duelRate(q.item.id, lv); }
-      }
+    const meP = data.players[Cloud.uid()] || {};
+    if (data.state !== 'lobby' && V.qs) recRoomAns(st, V.qs, meP.ans);
+    // partie arrêtée en cours de route : on enregistre ce qui a été joué et noté juste avant l'arrêt
+    if (meP.prev && meP.prev.st && !V.recPrev?.[meP.prev.st.seed]) {
+      V.recPrev = V.recPrev || {}; V.recPrev[meP.prev.st.seed] = 1;
+      try { recRoomAns(meP.prev.st, liveQs(meP.prev.st), meP.prev.ans); } catch (e) { console.warn(e); }
     }
     if (data.state === 'playing') {
       if (V.qi !== data.qi) { V.qi = data.qi; V.t0 = Date.now(); V.pick = {}; V.cur = null; V.sent = false; V.paused = null; V.oppSeen = null; V.marks = {}; V.oralD = null; V.judging = null; V.fauxPick = null; }

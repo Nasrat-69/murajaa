@@ -153,7 +153,7 @@ const Cloud = (() => {
   }
   const rematch = (c, settings) => room(c).get().then(s => {
     const d = s.data(); const players = {};
-    for (const [k, p] of Object.entries(d.players)) players[k] = Object.assign({}, p, { score: 0, ans: {} });
+    for (const [k, p] of Object.entries(d.players)) players[k] = Object.assign({}, p, { score: 0, ans: {}, prev: d.state === 'lobby' ? (p.prev || null) : { st: d.settings, ans: p.ans || {} } });
     return room(c).update({ state: 'lobby', qi: -1, settings, players, paused: null });
   });
   // passe à la question suivante une seule fois, même si les deux cliquent en même temps
