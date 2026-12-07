@@ -923,10 +923,12 @@
   /* ----- Duel : page principale ----- */
   VIEWS.duel = () => {
     const tab = V.tab || 'live';
-    const tabs = `<div class="seg wide">${[['live', 'En direct'], ['rivals', 'Bilan'], ['code', 'Sans compte']].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-a="duelTab" data-tab="${k}">${l}</button>`).join('')}</div>`;
+    const tabs = `<div class="seg wide">${[['live', 'En direct'], ['err', 'Mes erreurs'], ['prog', 'Progression'], ['rivals', 'Bilan'], ['code', 'Sans compte']].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-a="duelTab" data-tab="${k}">${l}</button>`).join('')}</div>`;
     let body = '';
     if (tab === 'live') body = liveHome();
     else if (tab === 'rivals') body = rivalsView();
+    else if (tab === 'err') body = duelErrView();
+    else if (tab === 'prog') body = duelProgView();
     else body = codeDuel();
     return `<button class="link back" data-a="go" data-to="games">${ico('back')}Jeux</button>
       <div class="ghead" style="--c:var(--c-live)"><span class="gi">${ico('live')}</span><div><h1>Duel</h1><p class="muted">Affronte ton binôme sur les mêmes questions, en même temps.</p></div></div>${tabs}${body}`;
@@ -945,7 +947,16 @@
   // mots ratés que je mets dans la partie : ceux des textes que je n'ai pas décochés
   function myWeak() {
     const x = new Set(S().live.wx || []);
-    const groups = weakByLesson(LIB.decks.filter(d => !d.user)).map(g => Object.assign({ on: !x.has(g.l.id) }, g));
+    const wr = S().live.wr || 'miss', wd = S().live.wd || 0, seen = new Set(), src = [];
+    for (const d of LIB.decks.filter(d => !d.user)) for (const l of d.lessons) {
+      const a = l.items.filter(it => {
+        if (seen.has(it.id)) return false;
+        const ok = wr === 'dmiss' ? Store.duelWeak(it.id).length > 0 : wr === 'ok' ? !!dLvl(it.id) && !(Engine.weakScore(it) > 0) && !Store.duelWeak(it.id).length : Engine.weakScore(it) > 0;
+        return ok && (!wd || dLvl(it.id) === wd);
+      });
+      a.forEach(it => seen.add(it.id)); if (a.length) src.push({ d, l, items: a });
+    }
+    const groups = src.map(g => Object.assign({ on: !x.has(g.l.id) }, g));
     const on = groups.filter(g => g.on);
     return { groups, ids: [...new Set(on.flatMap(g => g.items.map(it => it.id)))], l: on.map(g => g.l.id) };
   }
@@ -970,6 +981,9 @@
     const w = myWeak(), o = r && opp(), ow = o && o.weak;
     const both = r ? new Set([...w.ids, ...((ow && ow.ids) || [])]).size : w.ids.length;
     return `<section class="panel missed"><h2>${ico('target', 'red')} Tes mots ratés pour ce duel</h2>
+      <h3>Quels mots ?</h3>${seg('weakOpt', 'wr', [['miss', 'Mes ratés (partout)'], ['dmiss', 'Mes ratés en duel'], ['ok', 'Réussis mais notés']], S().live.wr || 'miss')}
+      <h3>Difficulté notée</h3>${seg('weakOpt', 'wd', [[0, 'Toutes'], ...DIFF.map(([k, t]) => [k, t])], S().live.wd || 0)}
+      <p class="muted small">Exemple : « Mes ratés » + « Très difficile » = seulement tes ratés très difficiles. « Réussis mais notés » + « Difficile » = ce que tu sais mais qui reste dur.</p>
       ${w.groups.length ? `<p class="muted small">Décoche les textes que tu ne veux pas mettre dans la partie.</p>
         <div class="pchips">${w.groups.map(g => `<button class="pchip ${g.on ? 'on' : ''}" data-a="myWeakTog" data-id="${esc(g.l.id)}"><span>${esc(g.l.title)}</span><small>${g.items.length}</small></button>`).join('')}</div>`
         : '<p class="notice">Ce compte n’a encore aucun mot raté. Chaque compte a sa propre liste : les mots ratés avec ce compte (en révision, à l’examen, dans les jeux ou en duel) apparaîtront ici et dans l’onglet « À revoir ».</p>'}
@@ -1121,7 +1135,7 @@
       const meP = data.players[Cloud.uid()]; V.recD = V.recD || new Set();
       for (const [k, a] of Object.entries((meP && meP.ans) || {})) {
         const key = V.code + ':' + st.seed + ':' + k, q = V.qs[k];
-        if (q && a.d && !V.recD.has(key + ':' + a.d)) { V.recD.add(key + ':' + a.d); Store.rate(q.item.id, a.d, !!a.ok); }
+        if (q && a.d && !V.recD.has(key + ':' + a.d)) { V.recD.add(key + ':' + a.d); Store.rate(q.item.id, a.d, !!a.ok); Store.duelRate(q.item.id, a.d); }
       }
     }
     if (data.state === 'playing') {
@@ -1362,6 +1376,11 @@
       <div class="col">${isHost() ? `<button class="btn primary lg" data-a="liveRematch">Revanche</button>` : `<div class="waiting">L'hôte peut lancer une revanche</div>`}
         <button class="btn ghost" data-a="liveQuit">Quitter la salle</button></div></div>`;
   }
+  // mes réponses de la partie (à l'oral : seulement les mots où c'était mon tour)
+  function duelAnswered(r) {
+    const m = mine() || {}, oral = isOral(r.settings.mode);
+    return (V.qs || []).map((q, i) => ({ q, a: (m.ans || {})[i] })).filter(x => (oral ? !!x.a : true));
+  }
   function recordLive(r) {
     const key = V.code + ':' + r.settings.seed;
     if (V.recorded || S().liveDone.includes(key)) { V.recorded = true; return; }
@@ -1372,6 +1391,7 @@
     rv[res]++; rv.name = o.name; rv.photo = o.photo; rv.at = Date.now();
     rv.games = [...(rv.games || []), { at: Date.now(), me: m.score, them: o.score, n: r.settings.n }].slice(-30);
     S().rivals[o.id] = rv; S().liveDone.push(key);
+    for (const { q, a } of duelAnswered(r)) for (const f of q.hidden) Store.duelF(q.item.id, f, caseOk(a, f), q.given);
     const myOk = Object.values(m.ans || {}).filter(a => a.ok).length;
     Store.addXP(10 + myOk * 2 + (res === 'w' ? 15 : 0));
   }
@@ -1392,6 +1412,61 @@
         ${p ? `<table class="vs"><tr><th></th><th>Toi</th><th>${esc(rv.name)}</th></tr>${cmp('XP total', meP.xp, p.xp)}${cmp('Niveau', meP.level, p.level)}${cmp('Série', meP.streak, p.streak)}${cmp('Mots maîtrisés', meP.mastered, p.mastered)}</table>` : ''}
         ${rv.games && rv.games.length ? `<p class="muted small">Dernières parties : ${rv.games.slice(-5).reverse().map(g => `<span class="gres ${g.me > g.them ? 'w' : g.me < g.them ? 'l' : 'd'}">${g.me}–${g.them}</span>`).join(' ')}</p>` : ''}</section>`;
     }).join('');
+  }
+
+  /* ----- Duel : mes erreurs et ma progression ----- */
+  const dLvl = id => ((S().dstat || {})[id] || {}).d || (S().diff[id] || {}).l || 0;
+  const dTag = id => { const l = dLvl(id); return l ? `<span class="dtag d${l}">${esc(diffName(l))}</span>` : ''; };
+  // filtre du duel : difficulté (notée par l'adversaire, sinon par toi) + résultat en duel
+  function duelPass(it, dd, dres) {
+    const ds = (S().dstat || {})[it.id];
+    if (dd && dLvl(it.id) !== dd) return false;
+    if (dres === 'miss') return Store.duelWeak(it.id).length > 0;
+    if (dres === 'ok') return !!ds && Object.values(ds.f || {}).some(r => r.ok > 0) && !Store.duelWeak(it.id).length;
+    return !!ds;
+  }
+  function duelItems(dd, dres) { return Object.keys(S().dstat || {}).map(id => LIB.items[id]).filter(it => it && duelPass(it, dd, dres)); }
+  function duelFilters(act) {
+    const l = S().live;
+    return `<h3>Résultat en duel</h3>${seg(act, 'dres', [['miss', 'Ratés'], ['ok', 'Réussis'], ['all', 'Tous']], l.dres || 'miss')}
+      <h3>Difficulté notée</h3>${seg(act, 'dd', [[0, 'Toutes'], ...DIFF.map(([k, t]) => [k, t])], l.dd || 0)}`;
+  }
+  function duelErrView() {
+    const l = S().live, items = duelItems(l.dd || 0, l.dres || 'miss');
+    const all = Object.keys(S().dstat || {}).length;
+    if (!all) return `<section class="panel empty">${ico('target', 'big')}<h3>Pas encore d'erreur en duel</h3><p class="muted">Après ta première partie en direct, tu verras ici chaque mot raté en duel, la partie exacte (masdar, pluriel, présent…) et la difficulté notée par ton binôme.</p></section>`;
+    const rows = items.map(it => { const ds = S().dstat[it.id], wf = Store.duelWeak(it.id);
+      const tot = Object.values(ds.f || {}).reduce((a, r) => [a[0] + r.ok, a[1] + r.err], [0, 0]);
+      return `<div class="cq ${wf.length ? 'ko' : 'ok'}"><div class="cqb"><div class="cg">${ar(Engine.head(it), 'md')} <small class="muted">${esc(it.fr || '')}</small> ${dTag(it.id)}</div>
+        <div class="wtags">${wf.length ? wf.map(f => `<span class="mf">${esc(FLAB(f))}</span>`).join('') : '<span class="muted small">plus d\u2019erreur</span>'}</div>
+        <small class="muted">${tot[0]} juste${tot[0] > 1 ? 's' : ''} · ${tot[1]} faute${tot[1] > 1 ? 's' : ''} en duel</small></div></div>`; }).join('');
+    return `<section class="panel"><h2>${ico('target', 'red')} Mes erreurs en duel</h2><p class="muted small">Seulement ce qui s'est passé en duel : la partie ratée de chaque mot et la difficulté notée par ton binôme. Filtre puis révise exactement ces parties, ou relance un duel dessus.</p>
+      ${duelFilters('duelOpt')}
+      <div class="row wrap"><button class="btn primary" data-a="duelCram" ${items.length ? '' : 'disabled'}>${ico('zap')}Réviser ces ${items.length} mot${items.length > 1 ? 's' : ''}</button><button class="btn" data-a="duelReplay" ${items.length ? '' : 'disabled'}>${ico('live')}Duel sur ces mots</button></div></section>
+      <section class="panel left mdet">${rows || '<p class="muted">Aucun mot avec ces filtres.</p>'}</section>`;
+  }
+  function duelProgView() {
+    const DD = S().ddays || {};
+    if (!Object.keys(DD).length) return `<section class="panel empty">${ico('chart', 'big')}<h3>Pas encore de courbe</h3><p class="muted">Joue un duel en direct : tes courbes de réussite en duel apparaîtront ici, semaine après semaine.</p></section>`;
+    const wk = weeksBack(8), tot = days => { const t = {}; for (const k of days) for (const [c, v] of Object.entries(DD[k] || {})) { const x = (t[c] = t[c] || [0, 0]); x[0] += v[0]; x[1] += v[1]; } return t; };
+    const per = wk.map(tot), labels = wk.map(d => dfmt(d[0]));
+    const cats = Object.keys(CAT_L).filter(c => per.some(t => t[c]));
+    const series = [{ c: 'all', l: 'Tout', vals: per.map(t => (t.all ? t.all[0] / (t.all[0] + t.all[1]) : null)), ns: per.map(t => (t.all ? t.all[0] + t.all[1] : 0)) },
+      ...cats.map(c => ({ c, l: CAT_L[c], vals: per.map(t => (t[c] ? t[c][0] / (t[c][0] + t[c][1]) : null)), ns: per.map(t => (t[c] ? t[c][0] + t[c][1] : 0)) }))];
+    const all = Object.keys(S().dstat || {}).map(id => LIB.items[id]).filter(Boolean);
+    const fixed = all.filter(it => Object.values(S().dstat[it.id].f || {}).some(r => r.err > 0) && !Store.duelWeak(it.id).length);
+    const hist = it => (S().dstat[it.id] || {}).h || [];
+    const better = all.filter(it => { const h = hist(it); return h.length && h[h.length - 1][1] <= 2 && h.some(x => x[1] >= 3); });
+    const worse = all.filter(it => { const h = hist(it); return h.length && h[h.length - 1][1] >= 3 && h.some(x => x[1] <= 2); });
+    const chips = a => `<div class="chips">${a.slice(0, 30).map(it => `<span class="chip">${ar(Engine.head(it), 'sm')}</span>`).join('')}${a.length > 30 ? `<span class="chip">+${a.length - 30}</span>` : ''}</div>`;
+    const games = Object.values(S().rivals).flatMap(rv => rv.games || []).sort((a, b) => a.at - b.at).slice(-12);
+    return `<section class="panel"><h2>Points faibles et points forts en duel</h2>${strengthRows(tot(Object.keys(DD)), CAT_L)}</section>
+      <section class="panel"><h2>Réussite en duel, semaine par semaine</h2>${lineChart(labels, series)}</section>
+      <section class="panel"><h2>Ce qui a changé en duel</h2><div class="prog3">
+        <div class="pg ok"><b>${fixed.length}</b><span>ratés → réussis</span>${chips(fixed)}</div>
+        <div class="pg up"><b>${better.length}</b><span>difficiles → faciles</span>${chips(better)}</div>
+        <div class="pg down"><b>${worse.length}</b><span>faciles → difficiles</span>${chips(worse)}</div></div></section>
+      ${games.length ? `<section class="panel"><h2>Mes dernières parties</h2><p class="muted small">Score en duel, de la plus ancienne à la plus récente.</p><div class="dgames">${games.map(g => { const mx = Math.max(1, g.me, g.them); return `<div class="dg ${g.me > g.them ? 'w' : g.me < g.them ? 'l' : 'd'}" data-tip="${new Date(g.at).toLocaleDateString(I18N.loc())} : ${g.me}–${g.them}"><b style="height:${Math.round(g.me / mx * 100)}%"></b><i style="height:${Math.round(g.them / mx * 100)}%"></i></div>`; }).join('')}</div><div class="legend"><span><i class="s-all"></i>Toi</span><span><i class="opp"></i>Adversaire</span></div></section>` : ''}`;
   }
 
   /* ----- Duel sans compte (par code) ----- */
@@ -2034,6 +2109,15 @@
     },
     anaSkip: () => { V.fb = { ok: false, reveal: true }; Store.answer(V.q.item.id, false); missF(V.q); FX.sound.bad(); render(); later(anaNext, 1500); },
     duelTab: b => { V.tab = b.dataset.tab; render(); },
+    duelOpt: b => { S().live[b.dataset.k] = parseV(b.dataset.v); Store.save(); FX.sound.tap(); render(); },
+    duelCram: () => {
+      const l = S().live, items = duelItems(l.dd || 0, l.dres || 'miss');
+      const list = Engine.shuffle(Engine.cardsForFields(items, it => (Store.duelWeak(it.id).length ? Store.duelWeak(it.id) : Object.keys((S().dstat[it.id] || {}).f || {}))));
+      if (!list.length) { toast('Rien à réviser ici'); return; }
+      go('flash', { mode: 'cram', q: list, i: 0, flip: false, n: 0, xp: 0, total: list.length, known: 0, unknown: 0, seen: {} });
+    },
+    weakOpt: b => { S().live[b.dataset.k] = parseV(b.dataset.v); Store.save(); FX.sound.tap(); render(); pushMyWeak(true); },
+    duelReplay: () => { const l = S().live; l.src = 'missed'; l.wr = l.dres === 'ok' ? 'ok' : 'dmiss'; l.wd = l.dd || 0; Store.save(); V.tab = 'live'; render(); toast('Tes mots du duel sont choisis : crée ou rejoins une salle'); },
     openRivals: () => go('duel', { tab: 'rivals' }),
     duelOpt: b => { V.d[b.dataset.k] = parseV(b.dataset.v); V.code = null; render(); },
     createDuel: () => {

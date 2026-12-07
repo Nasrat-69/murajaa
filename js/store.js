@@ -16,7 +16,7 @@ const Store = (() => {
     sel: [], cards: {}, items: {}, edits: {}, hidden: {}, custom: {}, decks: [],
     xp: 0, days: {}, best: { rush: 0, tf: 0, rain: 0, anagram: 0 }, newLog: {}, duels: [],
     rivals: {}, liveDone: [],
-    fstat: {}, diff: {}, cdays: {}, sheet: null, trans: {}
+    fstat: {}, diff: {}, cdays: {}, sheet: null, trans: {}, dstat: {}, ddays: {}
   });
   let S = defaults();
   let onSave = null;
@@ -76,6 +76,11 @@ const Store = (() => {
     for (const [k, r] of Object.entries(older.diff || {})) if (!m.diff[k] || (r.at || 0) > (m.diff[k].at || 0)) m.diff[k] = r;
     for (const [d, o] of Object.entries(older.cdays || {})) {
       const n = (m.cdays[d] = m.cdays[d] || {});
+      for (const [c, v] of Object.entries(o)) { const x = n[c] || [0, 0]; n[c] = [Math.max(x[0], v[0]), Math.max(x[1], v[1])]; }
+    }
+    for (const [k, r] of Object.entries(older.dstat || {})) if (!m.dstat[k] || (r.at || 0) > (m.dstat[k].at || 0)) m.dstat[k] = r;
+    for (const [d, o] of Object.entries(older.ddays || {})) {
+      const n = (m.ddays[d] = m.ddays[d] || {});
       for (const [c, v] of Object.entries(o)) { const x = n[c] || [0, 0]; n[c] = [Math.max(x[0], v[0]), Math.max(x[1], v[1])]; }
     }
     for (const [k, v] of Object.entries(older.trans || {})) if (!m.trans[k] || (v.at || 0) > (m.trans[k].at || 0)) m.trans[k] = v;
@@ -191,9 +196,23 @@ const Store = (() => {
     save();
   }
 
+  // ---- duel : résultats par partie, difficulté notée par l'adversaire, courbes ----
+  function duelF(itemId, f, ok, given) {
+    S.dstat = S.dstat || {}; S.ddays = S.ddays || {};
+    const o = (S.dstat[itemId] = S.dstat[itemId] || { f: {} }), r = (o.f[f] = o.f[f] || { ok: 0, err: 0 });
+    if (ok) r.ok++; else r.err++; r.last = ok ? 1 : 0; o.at = Date.now();
+    const d = (S.ddays[today()] = S.ddays[today()] || {});
+    for (const c of ['all', FCAT(f, given)]) { const x = (d[c] = d[c] || [0, 0]); x[ok ? 0 : 1]++; }
+  }
+  function duelRate(itemId, l) {
+    S.dstat = S.dstat || {};
+    const o = (S.dstat[itemId] = S.dstat[itemId] || { f: {} });
+    o.d = l; o.h = [...(o.h || []), [Date.now(), l]].slice(-20); o.at = Date.now(); save();
+  }
+  const duelWeak = itemId => Object.entries(((S.dstat || {})[itemId] || {}).f || {}).filter(([, r]) => r.err > 0 && (r.last === 0 || r.err - r.ok * 0.5 > 0)).map(([f]) => f);
   load();
   return {
     get S() { return S; }, set S(v) { S = v; }, set onSave(f) { onSave = f; },
-    save, saveNow, load, defaults, normalize, merge, replace, today, addXP, streak, bestStreak, level, newToday, grade, preview, answer, markHard, markOk, clearWeak, answerF, weakFields, rate, FCAT, KEY
+    save, saveNow, load, defaults, normalize, merge, replace, today, addXP, streak, bestStreak, level, newToday, grade, preview, answer, markHard, markOk, clearWeak, answerF, weakFields, rate, FCAT, KEY, duelF, duelRate, duelWeak
   };
 })();
