@@ -16,7 +16,7 @@ const Store = (() => {
     sel: [], cards: {}, items: {}, edits: {}, hidden: {}, custom: {}, decks: [],
     xp: 0, days: {}, best: { rush: 0, tf: 0, rain: 0, anagram: 0 }, newLog: {}, duels: [],
     rivals: {}, liveDone: [],
-    fstat: {}, diff: {}, cdays: {}, sheet: null, trans: {}, dstat: {}, ddays: {}
+    fstat: {}, diff: {}, cdays: {}, sheet: null, trans: {}, dstat: {}, ddays: {}, dgiven: {}
   });
   let S = defaults();
   let onSave = null;
@@ -79,6 +79,8 @@ const Store = (() => {
       for (const [c, v] of Object.entries(o)) { const x = n[c] || [0, 0]; n[c] = [Math.max(x[0], v[0]), Math.max(x[1], v[1])]; }
     }
     for (const [k, r] of Object.entries(older.dstat || {})) if (!m.dstat[k] || (r.at || 0) > (m.dstat[k].at || 0)) m.dstat[k] = r;
+    m.dgiven = m.dgiven || {};
+    for (const [k, r] of Object.entries(older.dgiven || {})) if (!m.dgiven[k] || (r.at || 0) > (m.dgiven[k].at || 0)) m.dgiven[k] = r;
     for (const [d, o] of Object.entries(older.ddays || {})) {
       const n = (m.ddays[d] = m.ddays[d] || {});
       for (const [c, v] of Object.entries(o)) { const x = n[c] || [0, 0]; n[c] = [Math.max(x[0], v[0]), Math.max(x[1], v[1])]; }
@@ -217,10 +219,18 @@ const Store = (() => {
     if (e) { e[1] = ok ? 1 : 0; e[2] = d || e[2] || 0; e[3] = s || e[3] || 0; } else o.r = [...o.r, [Date.now(), ok ? 1 : 0, d || 0, s || 0, k]].slice(-30);
     o.at = Date.now(); save();
   }
+  // mots que J'AI notés pour mon binôme (quand je l'interroge) : [date, juste, note, 0, clé, prénom, cases ratées]
+  function duelGiven(itemId, k, ok, d, who, miss) {
+    S.dgiven = S.dgiven || {};
+    const o = (S.dgiven[itemId] = S.dgiven[itemId] || { r: [] });
+    const e = o.r.find(x => x[4] === k), row = [Date.now(), ok ? 1 : 0, d || 0, 0, k, who || '', miss || []];
+    if (e) Object.assign(e, row, { 0: e[0] }); else o.r = [...o.r, row].slice(-30);
+    o.at = Date.now(); save();
+  }
   const duelWeak = itemId => Object.entries(((S.dstat || {})[itemId] || {}).f || {}).filter(([, r]) => r.err > 0 && (r.last === 0 || r.err - r.ok * 0.5 > 0)).map(([f]) => f);
   load();
   return {
     get S() { return S; }, set S(v) { S = v; }, set onSave(f) { onSave = f; },
-    save, saveNow, load, defaults, normalize, merge, replace, today, addXP, streak, bestStreak, level, newToday, grade, preview, answer, markHard, markOk, clearWeak, answerF, weakFields, rate, FCAT, KEY, duelF, duelRate, duelWeak, duelRec
+    save, saveNow, load, defaults, normalize, merge, replace, today, addXP, streak, bestStreak, level, newToday, grade, preview, answer, markHard, markOk, clearWeak, answerF, weakFields, rate, FCAT, KEY, duelF, duelRate, duelWeak, duelRec, duelGiven
   };
 })();

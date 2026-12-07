@@ -1136,6 +1136,15 @@
       if (lv && V.recL[key] !== lv) { V.recL[key] = lv; Store.rate(q.item.id, lv, !!a.ok); Store.duelRate(q.item.id, lv); }
     }
   }
+  function recGiven(st, qs, ans, who) {
+    V.recG = V.recG || new Set();
+    for (const [k, a] of Object.entries(ans || {})) {
+      const q = qs[k]; if (!q || !a || !a.d) continue;
+      const key = V.code + ':' + st.seed + ':' + k, sig = key + ':' + (a.ok ? 1 : 0) + ':' + a.d;
+      if (V.recG.has(sig)) continue; V.recG.add(sig);
+      Store.duelGiven(q.item.id, key, !!a.ok, a.d, who, q.hidden.filter(f => !caseOk(a, f)));
+    }
+  }
   function onRoom(data, err) {
     if (V.name !== 'live') return;
     V.loading = false; V.room = data; V.err = err ? err.message : null;
@@ -1146,6 +1155,10 @@
     if (data.state !== 'lobby' && (!V.qs || V.seed !== st.seed)) { V.qs = liveQs(st); V.seed = st.seed; }
     const meP = data.players[Cloud.uid()] || {};
     if (data.state !== 'lobby' && V.qs) recRoomAns(st, V.qs, meP.ans);
+    for (const [id, p] of Object.entries(data.players)) if (id !== Cloud.uid()) {
+      if (data.state !== 'lobby' && V.qs) recGiven(st, V.qs, p.ans, p.name);
+      if (p.prev && p.prev.st && !(V.recPrevG || {})[p.prev.st.seed]) { V.recPrevG = V.recPrevG || {}; V.recPrevG[p.prev.st.seed] = 1; try { recGiven(p.prev.st, liveQs(p.prev.st), p.prev.ans, p.name); } catch (e) { console.warn(e); } }
+    }
     // partie arrêtée en cours de route : on enregistre ce qui a été joué et noté juste avant l'arrêt
     if (meP.prev && meP.prev.st && !V.recPrev?.[meP.prev.st.seed]) {
       V.recPrev = V.recPrev || {}; V.recPrev[meP.prev.st.seed] = 1;
@@ -1450,8 +1463,10 @@
   const dLvl = id => ((S().dstat || {})[id] || {}).d || (S().diff[id] || {}).l || 0;
   const dTag = id => { const l = dLvl(id); return l ? `<span class="dtag d${l}">${esc(diffName(l))}</span>` : ''; };
   // filtre du duel : difficulté (notée par l'adversaire, sinon par toi) + résultat en duel
-  const lastRec = id => { const r = ((S().dstat || {})[id] || {}).r; return r && r.length ? r[r.length - 1] : null; };
-  const recL = e => { const by = S().live.dby || 'any'; return by === 's' ? e[3] : by === 'd' ? e[2] : e[3] || e[2]; };
+  const forOpp = () => S().live.dwho === 'opp';
+  const dSrc = () => (forOpp() ? S().dgiven : S().dstat) || {};
+  const lastRec = id => { const r = (dSrc()[id] || {}).r; return r && r.length ? r[r.length - 1] : null; };
+  const recL = e => { if (forOpp()) return e[2]; const by = S().live.dby || 'any'; return by === 's' ? e[3] : by === 'd' ? e[2] : e[3] || e[2]; };
   function duelPass(it, dd, dres) {
     const ds = (S().dstat || {})[it.id], e = lastRec(it.id);
     if (e) {
@@ -1459,13 +1474,13 @@
       const lv = recL(e);
       return dd === -1 ? !lv : !dd || lv === dd;
     }
-    if (dd === -1) return false;
+    if (dd === -1 || forOpp()) return false;
     if (dd && dLvl(it.id) !== dd) return false;
     if (dres === 'miss') return Store.duelWeak(it.id).length > 0;
     if (dres === 'ok') return !!ds && Object.values(ds.f || {}).some(r => r.ok > 0) && !Store.duelWeak(it.id).length;
     return !!ds;
   }
-  function duelItems(dd, dres) { return Object.keys(S().dstat || {}).map(id => LIB.items[id]).filter(it => it && duelPass(it, dd, dres)); }
+  function duelItems(dd, dres) { return Object.keys(dSrc()).map(id => LIB.items[id]).filter(it => it && duelPass(it, dd, dres)); }
   function duelFilters(act) {
     const l = S().live;
     return `<h3>Résultat en duel</h3>${seg(act, 'dres', [['miss', 'Faux'], ['ok', 'Justes'], ['all', 'Tous']], l.dres || 'miss')}
@@ -1474,7 +1489,7 @@
   // tableau Juste / Faux × difficulté (dernière réponse de chaque mot en duel) : une case = une catégorie à réviser
   function duelMatrix() {
     const l = S().live, rows = { ok: [0, 0, 0, 0, 0], miss: [0, 0, 0, 0, 0] };
-    for (const id of Object.keys(S().dstat || {})) { const e = lastRec(id); if (!e || !LIB.items[id]) continue; rows[e[1] ? 'ok' : 'miss'][recL(e) || 0]++; }
+    for (const id of Object.keys(dSrc())) { const e = lastRec(id); if (!e || !LIB.items[id]) continue; rows[e[1] ? 'ok' : 'miss'][recL(e) || 0]++; }
     const n = rows.ok.reduce((a, b) => a + b, 0) + rows.miss.reduce((a, b) => a + b, 0);
     if (!n) return '<p class="muted small">Le tableau Juste / Faux × difficulté se remplit dès ta prochaine partie notée.</p>';
     const lv = [...DIFF.map(([k, t, c]) => [k, t, c]), [0, 'Non noté', 'none']];
@@ -1483,21 +1498,27 @@
     const line = (res, label) => { const a = rows[res], t = a.reduce((x, y) => x + y, 0);
       return `<tr><th><button class="mxh ${res} ${(l.dres || 'miss') === res && !l.dd ? 'on' : ''}" data-a="duelCell" data-res="${res}" data-l="0">${label}<small>${t}</small></button></th>${lv.map(([k, , c]) => `<td><button class="mxc ${c} ${sel(res, k) ? 'on' : ''}" data-a="duelCell" data-res="${res}" data-l="${k || -1}" ${a[k] ? '' : 'disabled'}>${a[k]}</button></td>`).join('')}<td class="mxg">${bar(res, a)}</td></tr>`; };
     return `<h3>Juste / Faux × difficulté</h3><p class="muted small">Nombre de mots selon ta dernière réponse en duel. Touche une case pour réviser exactement cette catégorie.</p>
-      ${seg('dErrOpt', 'dby', [['any', 'Ma note, sinon celle du binôme'], ['s', 'Ma note'], ['d', 'Note du binôme']], l.dby || 'any')}
+      ${forOpp() ? '' : seg('dErrOpt', 'dby', [['any', 'Ma note, sinon celle du binôme'], ['s', 'Ma note'], ['d', 'Note du binôme']], l.dby || 'any')}
       <div class="mxwrap"><table class="mx"><tr><th></th>${lv.map(([, t, c]) => `<th class="${c}">${t}</th>`).join('')}<th></th></tr>${line('ok', 'Justes')}${line('miss', 'Faux')}</table></div>`;
   }
   function duelErrView() {
-    const l = S().live, items = duelItems(l.dd || 0, l.dres || 'miss');
-    const all = Object.keys(S().dstat || {}).length;
-    if (!all) return `<section class="panel empty">${ico('target', 'big')}<h3>Pas encore d'erreur en duel</h3><p class="muted">Après ta première partie en direct, tu verras ici chaque mot raté en duel, la partie exacte (masdar, pluriel, présent…) et la difficulté notée par ton binôme.</p></section>`;
-    const rows = items.map(it => { const ds = S().dstat[it.id], wf = Store.duelWeak(it.id);
+    const l = S().live, items = duelItems(l.dd || 0, l.dres || 'miss'), opp = forOpp();
+    const who = seg('dErrOpt', 'dwho', [['me', 'Mes mots (quand je réponds)'], ['opp', 'Notés pour mon binôme']], l.dwho || 'me');
+    const all = Object.keys(dSrc()).length;
+    if (!all && opp) return `<section class="panel">${who}<p class="muted">Pas encore de mot noté pour ton binôme. Quand tu l'interroges et que tu notes ses réponses (Facile… Très difficile), les mots arrivent ici.</p></section>`;
+    if (!all) return `<section class="panel">${who}</section>` + `<section class="panel empty">${ico('target', 'big')}<h3>Pas encore d'erreur en duel</h3><p class="muted">Après ta première partie en direct, tu verras ici chaque mot raté en duel, la partie exacte (masdar, pluriel, présent…) et la difficulté notée par ton binôme.</p></section>`;
+    const rows = opp ? items.map(it => { const e = lastRec(it.id), n = (S().dgiven[it.id].r || []).length;
+      return `<div class="cq ${e[1] ? 'ok' : 'ko'}"><div class="cqb"><div class="cg">${ar(Engine.head(it), 'md')} <small class="muted">${esc(it.fr || '')}</small> ${e[2] ? `<span class="dtag d${e[2]}">${esc(diffName(e[2]))}</span>` : ''}</div>
+        <div class="wtags">${e[1] ? '<span class="muted small">juste</span>' : (e[6] || []).map(f => `<span class="mf">${esc(FLAB(f))}</span>`).join('') || '<span class="mf">faux</span>'}</div>
+        <small class="muted">Noté par toi pour ${esc(e[5] || 'ton binôme')}${n > 1 ? ` · ${n} fois` : ''}</small></div></div>`; }).join('')
+    : items.map(it => { const ds = S().dstat[it.id], wf = Store.duelWeak(it.id);
       const tot = Object.values(ds.f || {}).reduce((a, r) => [a[0] + r.ok, a[1] + r.err], [0, 0]);
       return `<div class="cq ${wf.length ? 'ko' : 'ok'}"><div class="cqb"><div class="cg">${ar(Engine.head(it), 'md')} <small class="muted">${esc(it.fr || '')}</small> ${dTag(it.id)}</div>
         <div class="wtags">${wf.length ? wf.map(f => `<span class="mf">${esc(FLAB(f))}</span>`).join('') : '<span class="muted small">plus d\u2019erreur</span>'}</div>
         <small class="muted">${tot[0]} juste${tot[0] > 1 ? 's' : ''} · ${tot[1]} faute${tot[1] > 1 ? 's' : ''} en duel</small></div></div>`; }).join('');
-    return `<section class="panel"><h2>${ico('target', 'red')} Mes erreurs en duel</h2><p class="muted small">Seulement ce qui s'est passé en duel : la partie ratée de chaque mot et la difficulté notée par ton binôme. Filtre puis révise exactement ces parties, ou relance un duel dessus.</p>
-      ${duelMatrix()}${duelFilters('dErrOpt')}
-      <div class="row wrap"><button class="btn primary" data-a="duelCram" ${items.length ? '' : 'disabled'}>${ico('zap')}Réviser ces ${items.length} mot${items.length > 1 ? 's' : ''}</button><button class="btn" data-a="duelReplay" ${items.length ? '' : 'disabled'}>${ico('live')}Duel sur ces mots</button></div></section>
+    return `<section class="panel"><h2>${ico('target', 'red')} ${opp ? 'Mots notés pour mon binôme' : 'Mes erreurs en duel'}</h2><p class="muted small">Seulement ce qui s'est passé en duel : la partie ratée de chaque mot et la difficulté notée par ton binôme. Filtre puis révise exactement ces parties, ou relance un duel dessus.</p>
+      ${who}${duelMatrix()}${duelFilters('dErrOpt')}
+      <div class="row wrap"><button class="btn primary" data-a="duelCram" ${items.length ? '' : 'disabled'}>${ico('zap')}Réviser ces ${items.length} mot${items.length > 1 ? 's' : ''}</button><button class="btn" data-a="duelReplay" ${items.length && !opp ? '' : 'disabled'}>${ico('live')}Duel sur ces mots</button></div></section>
       <section class="panel left mdet">${rows || '<p class="muted">Aucun mot avec ces filtres.</p>'}</section>`;
   }
   function duelProgView() {
@@ -2172,7 +2193,7 @@
     duelCell: b => { const l = S().live; l.dres = b.dataset.res; l.dd = +b.dataset.l; Store.save(); FX.sound.tap(); render(); const t = document.querySelector('.mdet'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
     duelCram: () => {
       const l = S().live, items = duelItems(l.dd || 0, l.dres || 'miss');
-      const list = Engine.shuffle(Engine.cardsForFields(items, it => (Store.duelWeak(it.id).length ? Store.duelWeak(it.id) : Object.keys((S().dstat[it.id] || {}).f || {}))));
+      const list = Engine.shuffle(Engine.cardsForFields(items, it => (forOpp() ? (lastRec(it.id) || [])[6] || [] : Store.duelWeak(it.id).length ? Store.duelWeak(it.id) : Object.keys((S().dstat[it.id] || {}).f || {}))));
       if (!list.length) { toast('Rien à réviser ici'); return; }
       go('flash', { mode: 'cram', q: list, i: 0, flip: false, n: 0, xp: 0, total: list.length, known: 0, unknown: 0, seen: {} });
     },
