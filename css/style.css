@@ -886,6 +886,15 @@ body.call-on .main { padding-bottom: 340px; }
 .judge.col{display:flex;flex-direction:column;gap:10px;width:100%}.jok{width:100%}.jok small{display:block;margin-bottom:6px;opacity:.8;font-weight:600}
 .jok .jrow{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.jok .jrow .btn{padding:14px 6px;font-size:.92em;justify-content:center;gap:4px;border-radius:14px;background:var(--rc);border-color:var(--rc);color:#fff}.jok .jrow .btn:hover{filter:brightness(1.08);color:#fff}
 @media (max-width:520px){.jok .jrow{grid-template-columns:repeat(2,1fr)}}
+/* duel : verdict puis notes, tableau Juste/Faux x difficulte */
+.vd{display:flex;align-items:center;justify-content:center;gap:6px;font-size:1.25em;margin:10px 0 2px}.vd.ok{color:var(--good)}.vd.ko{color:var(--bad)}
+.mxwrap{overflow-x:auto;margin:8px 0 14px}.mx{border-collapse:separate;border-spacing:6px;width:100%}.mx th{font-size:.78em;font-weight:600;opacity:.85;text-align:center}
+.mx th.easy,.mxc.easy{--rc:var(--primary)}.mx th.good,.mxc.good{--rc:var(--good)}.mx th.hard,.mxc.hard{--rc:var(--hard)}.mx th.bad,.mxc.bad{--rc:var(--bad)}.mx th.none,.mxc.none{--rc:var(--muted,#888)}
+.mx th[class]{color:var(--rc)}
+.mxc{width:100%;min-width:44px;padding:10px 4px;border-radius:12px;border:2px solid var(--rc);background:transparent;color:var(--rc);font-weight:700;font-size:1.05em;cursor:pointer}.mxc:disabled{opacity:.3;cursor:default}.mxc.on,.mxc:not(:disabled):hover{background:var(--rc);color:#fff}
+.mxh{display:flex;flex-direction:column;align-items:flex-start;padding:8px 10px;border-radius:12px;border:2px solid transparent;background:none;color:inherit;font-weight:700;cursor:pointer}.mxh.ok{color:var(--good)}.mxh.miss{color:var(--bad)}.mxh small{opacity:.7;font-weight:500}.mxh.on{border-color:currentColor}
+.mxg{min-width:120px}.mxbar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:rgba(127,127,127,.15)}.mxbar b{display:block}.mxbar b.easy{background:var(--primary)}.mxbar b.good{background:var(--good)}.mxbar b.hard{background:var(--hard)}.mxbar b.bad{background:var(--bad)}.mxbar b.none{background:rgba(127,127,127,.5)}
+@media (max-width:520px){.mxg{display:none}}
 @media print {
   @page { margin: 10mm; }
   body.printing > *:not(#printArea) { display: none !important; }

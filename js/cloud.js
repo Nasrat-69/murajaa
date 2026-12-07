@@ -138,7 +138,8 @@ const Cloud = (() => {
   const fetchRoom = c => room(c).get({ source: 'server' }).then(s => (s.exists ? s.data() : null));
   // mode oral : celui qui interroge note la réponse de l'autre
   // difficulté notée par celui qui interroge, ajoutée à la réponse de l'autre joueur
-  const rate = (c, qi, target, l) => room(c).update({ ['players.' + target + '.ans.' + qi + '.d']: l });
+  // k = 'd' : note de celui qui interroge / de l'adversaire ; k = 's' : note que le joueur se donne
+  const rate = (c, qi, target, l, k = 'd') => room(c).update({ ['players.' + target + '.ans.' + qi + '.' + k]: l });
   const judge = (c, qi, target, a) => room(c).update({ ['players.' + target + '.ans.' + qi]: a, ['players.' + target + '.score']: FV().increment(a.pts || 0) });
   const startRoom = c => room(c).update({ state: 'playing', qi: 0, qAt: Date.now() });
   const advance = (c, qi, n) => room(c).update(qi >= n ? { state: 'done', qi } : { qi, qAt: Date.now() });

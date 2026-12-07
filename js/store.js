@@ -209,10 +209,18 @@ const Store = (() => {
     const o = (S.dstat[itemId] = S.dstat[itemId] || { f: {} });
     o.d = l; o.h = [...(o.h || []), [Date.now(), l]].slice(-20); o.at = Date.now(); save();
   }
+  // une réponse en duel : juste/faux + note de l'adversaire (d) + ma note (s), mise à jour si une note arrive après
+  function duelRec(itemId, k, ok, d, s) {
+    S.dstat = S.dstat || {};
+    const o = (S.dstat[itemId] = S.dstat[itemId] || { f: {} }); o.r = o.r || [];
+    const e = o.r.find(x => x[4] === k);
+    if (e) { e[1] = ok ? 1 : 0; e[2] = d || e[2] || 0; e[3] = s || e[3] || 0; } else o.r = [...o.r, [Date.now(), ok ? 1 : 0, d || 0, s || 0, k]].slice(-30);
+    o.at = Date.now(); save();
+  }
   const duelWeak = itemId => Object.entries(((S.dstat || {})[itemId] || {}).f || {}).filter(([, r]) => r.err > 0 && (r.last === 0 || r.err - r.ok * 0.5 > 0)).map(([f]) => f);
   load();
   return {
     get S() { return S; }, set S(v) { S = v; }, set onSave(f) { onSave = f; },
-    save, saveNow, load, defaults, normalize, merge, replace, today, addXP, streak, bestStreak, level, newToday, grade, preview, answer, markHard, markOk, clearWeak, answerF, weakFields, rate, FCAT, KEY, duelF, duelRate, duelWeak
+    save, saveNow, load, defaults, normalize, merge, replace, today, addXP, streak, bestStreak, level, newToday, grade, preview, answer, markHard, markOk, clearWeak, answerF, weakFields, rate, FCAT, KEY, duelF, duelRate, duelWeak, duelRec
   };
 })();

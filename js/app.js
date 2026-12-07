@@ -951,7 +951,9 @@
     for (const d of LIB.decks.filter(d => !d.user)) for (const l of d.lessons) {
       const a = l.items.filter(it => {
         if (seen.has(it.id)) return false;
-        const ok = wr === 'dmiss' ? Store.duelWeak(it.id).length > 0 : wr === 'ok' ? !!dLvl(it.id) && !(Engine.weakScore(it) > 0) && !Store.duelWeak(it.id).length : Engine.weakScore(it) > 0;
+        if (wr === 'dmiss') return duelPass(it, wd, 'miss');
+        if (wr === 'ok' && lastRec(it.id)) return duelPass(it, wd, 'ok');
+        const ok = wr === 'ok' ? !!dLvl(it.id) && !(Engine.weakScore(it) > 0) && !Store.duelWeak(it.id).length : Engine.weakScore(it) > 0;
         return ok && (!wd || dLvl(it.id) === wd);
       });
       a.forEach(it => seen.add(it.id)); if (a.length) src.push({ d, l, items: a });
@@ -1135,7 +1137,12 @@
       const meP = data.players[Cloud.uid()]; V.recD = V.recD || new Set();
       for (const [k, a] of Object.entries((meP && meP.ans) || {})) {
         const key = V.code + ':' + st.seed + ':' + k, q = V.qs[k];
-        if (q && a.d && !V.recD.has(key + ':' + a.d)) { V.recD.add(key + ':' + a.d); Store.rate(q.item.id, a.d, !!a.ok); Store.duelRate(q.item.id, a.d); }
+        if (!q) continue;
+        const sig = key + ':' + (a.ok ? 1 : 0) + ':' + (a.d || 0) + ':' + (a.s || 0);
+        if (V.recD.has(sig)) continue; V.recD.add(sig);
+        Store.duelRec(q.item.id, key, !!a.ok, a.d, a.s);
+        const lv = a.s || a.d; V.recL = V.recL || {};
+        if (lv && V.recL[key] !== lv) { V.recL[key] = lv; Store.rate(q.item.id, lv, !!a.ok); Store.duelRate(q.item.id, lv); }
       }
     }
     if (data.state === 'playing') {
@@ -1149,9 +1156,11 @@
       const all = isOral(st.mode) ? (() => { const p = data.players[oralRoles(data, data.qi).ans]; return !!(p && p.ans && p.ans[data.qi]); })()
         : Object.values(data.players).every(p => p.ans && p.ans[data.qi]);
       if (all && V.revealFor !== data.qi) { V.revealFor = data.qi; FX.sound.flip(); }
-      if (all && isHost() && (st.adv !== 'manual' || st.mode === 'speed') && !V.paused && V.advFor !== data.qi) {
+      const oa = isOral(st.mode) ? ((data.players[oralRoles(data, data.qi).ans] || {}).ans || {})[data.qi] : null;
+      const rated = !oa || (oa.d && oa.s);
+      if (all && rated && isHost() && (st.adv !== 'manual' || st.mode === 'speed') && !V.paused && V.advFor !== data.qi) {
         V.advFor = data.qi; const qi = data.qi;
-        later(() => { if (V.room && !V.room.paused && V.room.qi === qi) Cloud.advanceFrom(V.code, qi, V.qs.length).catch(console.warn); else V.advFor = null; }, st.mode === 'speed' ? 900 : 5000);
+        later(() => { if (V.room && !V.room.paused && V.room.qi === qi) Cloud.advanceFrom(V.code, qi, V.qs.length).catch(console.warn); else V.advFor = null; }, st.mode === 'speed' ? 700 : isOral(st.mode) ? 1500 : 5000);
       }
     }
     if (data.state === 'lobby') { later(() => pushMyWeak(false), 0); V.qs = null; V.qi = null; V.recorded = false; V.advFor = null; V.revealFor = null; V.paused = null; V.celebrated = false; }
@@ -1254,6 +1263,7 @@
       return `${quit}${head}${pauseBox}${card}
         ${reveal ? `<div class="reveal">${res(m, myA)}${o ? res(o, oA) : ''}
             ${o && oA ? rateRow(q.item.id, oA.ok, 'oppRate', oA.d || (oA.ok ? null : 3), `Pour ${esc(o.name)}, c’était :`).replace(/data-a="oppRate"/g, `data-a="oppRate" data-qi="${V.qi}"`) : ''}
+            ${rateRow(q.item.id, myA.ok, 'selfRate', myA.s || null, `${myA.ok ? 'Juste' : 'Faux'} · pour toi, c’était :`)}
             ${myA.d ? `<p class="muted small center">${o ? esc(o.name) : 'Ton binôme'} a noté ta réponse : <span class="dtag d${myA.d}">${esc(diffName(myA.d))}</span></p>` : ''}
             ${q.item.ex ? `<div class="ex">${ar(q.item.ex)}</div>` : ''}
             ${manual ? `<button class="btn primary lg wide" data-a="liveNext" ${V.paused ? 'disabled' : ''}>${last ? 'Voir les résultats' : 'Question suivante'} ${ico('arrow')}</button><p class="muted small center">Le premier qui clique fait passer les deux joueurs.</p>`
@@ -1270,8 +1280,8 @@
     return `<div class="ptabs live">${parts.map((p, i) => { const done = Math.max(0, Math.min(p.n, V.qi - p.from)), on = V.qi >= p.from && V.qi < p.from + p.n;
       return `<span class="pt ${on ? 'on' : ''} ${done === p.n ? 'full' : ''}"><b>${i + 1}</b><span>${esc(CATS[p.c].label)}</span><small>${done}/${p.n}</small></span>`; }).join('')}</div>`;
   }
-  // un seul clic : juste + difficulté (facile, bon, difficile, très difficile). « Faux » = difficile d'office.
-  const judgeOk = (dis = '') => `<div class="jok"><small>Juste, et c'était :</small><div class="jrow">${DIFF.map(([l, t, cl]) => `<button class="btn lg rt ${cl}" data-a="oralJudge" data-v="1" data-d="${l}" ${dis}>${ico('check')}${t}</button>`).join('')}</div></div>`;
+  // 1) Juste ou Faux  2) chacun note la difficulté : celui qui interroge et celui qui répond
+  const judgeBtns = (dis = '') => `<button class="btn lg success" data-a="oralJudge" data-v="1" ${dis}>${ico('check')}Juste</button><button class="btn lg danger" data-a="oralJudge" data-v="0" ${dis}>${ico('x')}Faux</button>`;
   function liveOral(r, quit) {
     const st = r.settings, q = V.qs[V.qi], it = q.item, roles = oralRoles(r, V.qi);
     const asking = roles.ask === Cloud.uid(), ansP = r.players[roles.ans] || {}, a = ansP.ans && ansP.ans[V.qi];
@@ -1284,6 +1294,11 @@
     const holes = q.hidden.map(f => `<div class="hole ${a && multi ? (fState(f) ? 'is-ok' : 'is-ko') : ''}">${askLabel(f, q.given)}${shown ? `<div class="oral-ans">${val(f, it[f], 'xl')}</div>
       ${asking && !a && multi ? `<button class="omark ${mk[f] === false ? 'ko' : 'ok'}" data-a="oralMark" data-f="${f}">${mk[f] === false ? ico('x') + 'Faux' : ico('check') + 'Juste'}</button>` : ''}` : (asking ? `<button class="oral-mask tap" data-a="oralShow">${ico('lock')} Réponse cachée · touche pour voir</button>` : `<div class="oral-mask">${ico('mic')} Dis ta réponse</div>`)}</div>`).join('');
     const nBad = q.hidden.filter(f => mk[f] === false).length;
+    const verdict = a => `<b class="vd ${a.ok ? 'ok' : 'ko'}">${a.ok ? ico('check') + 'Juste' : ico('x') + 'Faux'}</b>`;
+    const rateBox = a => (asking
+      ? `${rateRow(it.id, a.ok, 'oralRate', a.d || null, `Pour ${name(roles.ans)}, c’était :`)}<p class="muted small center">${a.s ? `${name(roles.ans)} s’est noté : <span class="dtag d${a.s}">${esc(diffName(a.s))}</span>` : `${name(roles.ans)} se note aussi…`}</p>`
+      : `${rateRow(it.id, a.ok, 'selfRate', a.s || null, `Pour toi, c’était :`)}<p class="muted small center">${a.d ? `${name(roles.ask)} t’a noté : <span class="dtag d${a.d}">${esc(diffName(a.d))}</span>` : `${name(roles.ask)} te note aussi…`}</p>`);
+    const waitRate = a => (a.d && a.s ? '' : (asking ? a.d : a.s) ? `<p class="muted small center">En attente de la note de ${name(asking ? roles.ans : roles.ask)}… <button class="link" data-a="liveNext">Passer</button></p>` : '');
     const card = `<div class="qcard ${a ? (a.ok ? 'pulse-ok' : 'shake') : ''}"><div class="given">${givenLabel(q.given)}<div class="gval">${val(q.given, it[q.given], 'xxl')}</div>
       ${prepSens(q, it)}</div><div class="holes">${holes}</div></div>`;
     let ctl;
@@ -1292,19 +1307,19 @@
       const pauseBox = V.paused ? `<div class="pausebox">${ico('pause')}<div><b>Partie en pause</b><small>Le chrono est arrêté pour vous deux.</small></div><button class="btn primary" data-a="liveResume">${ico('play')}Reprendre</button></div>` : '';
       const inRound = V.qi + 1 - roles.start, roundN = roles.end - roles.start;
       const head = `${scoreboard(r)}${turn}<div class="livebar"><span class="cnt">Manche ${roles.idx + 1}/${roles.nRounds} · mot ${inRound}/${roundN}</span><span class="role ${asking ? 'ask' : 'ans'}">${role}</span><span class="timer chrono ${V.paused ? 'paused' : ''}">${ico(V.paused ? 'pause' : 'clock')}<b id="lt">${fmtChrono(roundElapsed(r))}</b></span></div>`;
-      const res = a ? `<div class="reveal"><div class="rr ${a.ok ? 'ok' : 'ko'}">${avatar(ansP)}<b>${name(roles.ans)}</b><span>${a.ok ? `juste · ${(a.ms / 1000).toFixed(1)} s` : 'faux'}</span><em>+${a.pts}</em></div></div>`
-        : asking ? `<div class="judge top col">${judgeOk(V.paused ? 'disabled' : '')}<button class="btn lg danger wide" data-a="oralJudge" data-v="0" ${V.paused ? 'disabled' : ''}>${ico('x')}Faux <small>(noté difficile)</small></button></div>`
+      const res = a ? `<div class="reveal"><div class="rr ${a.ok ? 'ok' : 'ko'}">${avatar(ansP)}<b>${name(roles.ans)}</b><span>${a.ok ? `juste · ${(a.ms / 1000).toFixed(1)} s` : 'faux'}</span><em>+${a.pts}</em></div>${verdict(a)}${rateBox(a)}${waitRate(a)}</div>`
+        : asking ? `<div class="judge top">${judgeBtns(V.paused ? 'disabled' : '')}</div>`
         : `<div class="waiting">${avatar(r.players[roles.ask] || {})}<span>Vite ! ${name(roles.ask)} valide ta réponse</span><span class="dots"><i></i><i></i><i></i></span></div>`;
       return `${quit}${head}${pauseBox}${asking ? res : ''}<div class="${V.paused ? 'frozen' : ''}">${card}</div>${asking ? '' : res}`;
     }
     if (a) ctl = `<div class="reveal"><div class="rr ${a.ok ? 'ok' : 'ko'}">${avatar(ansP)}<b>${name(roles.ans)}</b><span>${a.ok ? 'juste' : multi && a.f ? q.hidden.filter(f => !a.f[f]).map(FLAB).join(', ') + ' faux' : 'faux'}</span><em>+${a.pts}</em></div>
-        ${asking ? rateRow(it.id, a.ok, 'oralRate', a.d || null, `Difficulté pour ${(r.players[roles.ans] || {}).name || 'ton binôme'} :`) : a.d ? `<p class="muted small center">${name(roles.ask)} a noté : <span class="dtag d${a.d}">${esc(diffName(a.d))}</span></p>` : ''}
+        ${verdict(a)}${rateBox(a)}${st.adv === 'manual' ? '' : waitRate(a)}
         ${(q.hidden.includes('prep') ? it.prepEx : it.ex) ? `<div class="ex">${ar(q.hidden.includes('prep') ? it.prepEx : it.ex)}</div>` : ''}
-        ${st.adv === 'manual' ? `<button class="btn primary lg wide" data-a="liveNext">${last ? 'Voir les résultats' : 'Question suivante'} ${ico('arrow')}</button><p class="muted small center">Le premier qui clique fait passer les deux joueurs.</p>` : '<p class="muted small center">Question suivante dans un instant…</p>'}</div>`;
+        ${st.adv === 'manual' ? `<button class="btn primary lg wide" data-a="liveNext">${last ? 'Voir les résultats' : 'Question suivante'} ${ico('arrow')}</button><p class="muted small center">Le premier qui clique fait passer les deux joueurs.</p>` : a.d && a.s ? '<p class="muted small center">Question suivante dans un instant…</p>' : ''}</div>`;
     else if (asking) ctl = V.shown === V.qi
       ? `${multi ? `<p class="muted small center">Touche sous chaque case pour la marquer <b>Faux</b>. ${nBad ? `${nBad} case${nBad > 1 ? 's' : ''} fausse${nBad > 1 ? 's' : ''}.` : ''}</p>` : '<p class="muted small center">Tout est juste ?</p>'}
-        ${nBad ? `${rateRow(it.id, false, 'oralRate', V.oralD || 3, `Difficulté pour ${(r.players[roles.ans] || {}).name || 'ton binôme'} :`)}<div class="judge"><button class="btn lg danger wide" data-a="oralJudge" data-v="0">${ico('x')}Valider : ${nBad} faute${nBad > 1 ? 's' : ''}</button></div>`
-          : `<div class="judge col">${judgeOk()}<button class="btn lg danger wide" data-a="oralJudge" data-v="0">${ico('x')}Faux <small>(noté difficile)</small></button></div>`}`
+        ${nBad ? `<div class="judge"><button class="btn lg danger wide" data-a="oralJudge" data-v="0">${ico('x')}Valider : ${nBad} faute${nBad > 1 ? 's' : ''}</button></div>`
+          : `<div class="judge">${judgeBtns()}</div>`}`
       : `<button class="btn primary lg wide" data-a="oralShow">${ico('eye')}Voir la réponse</button><p class="muted small center">Écoute d'abord la réponse de ${name(roles.ans)}, puis dévoile.</p>`;
     else ctl = `<div class="waiting">${avatar(r.players[roles.ask] || {})}<span>${name(roles.ask)} écoute ta réponse</span><span class="dots"><i></i><i></i><i></i></span></div>`;
     return `${quit}${scoreboard(r)}<div class="livebar"><span class="cnt">Question ${V.qi + 1}/${V.qs.length}</span><span class="role ${asking ? 'ask' : 'ans'}">${role}</span></div>${card}${ctl}`;
@@ -1381,7 +1396,7 @@
   // mes réponses de la partie (à l'oral : seulement les mots où c'était mon tour)
   function duelAnswered(r) {
     const m = mine() || {}, oral = isOral(r.settings.mode);
-    return (V.qs || []).map((q, i) => ({ q, a: (m.ans || {})[i] })).filter(x => (oral ? !!x.a : true));
+    return (V.qs || []).map((q, i) => ({ q, i, a: (m.ans || {})[i] })).filter(x => (oral ? !!x.a : true));
   }
   function recordLive(r) {
     const key = V.code + ':' + r.settings.seed;
@@ -1393,9 +1408,9 @@
     rv[res]++; rv.name = o.name; rv.photo = o.photo; rv.at = Date.now();
     rv.games = [...(rv.games || []), { at: Date.now(), me: m.score, them: o.score, n: r.settings.n }].slice(-30);
     S().rivals[o.id] = rv; S().liveDone.push(key);
-    for (const { q, a } of duelAnswered(r)) {
+    for (const { q, i, a } of duelAnswered(r)) {
       for (const f of q.hidden) Store.duelF(q.item.id, f, caseOk(a, f), q.given);
-      if ((!a || !a.ok) && !(a && a.d)) { Store.rate(q.item.id, 3, false); Store.duelRate(q.item.id, 3); }
+      if ((!a || !a.ok) && !(a && (a.d || a.s))) { Store.rate(q.item.id, 3, false); Store.duelRate(q.item.id, 3); Store.duelRec(q.item.id, key + ':' + i, false, 3, 0); }
     }
     const myOk = Object.values(m.ans || {}).filter(a => a.ok).length;
     Store.addXP(10 + myOk * 2 + (res === 'w' ? 15 : 0));
@@ -1423,8 +1438,16 @@
   const dLvl = id => ((S().dstat || {})[id] || {}).d || (S().diff[id] || {}).l || 0;
   const dTag = id => { const l = dLvl(id); return l ? `<span class="dtag d${l}">${esc(diffName(l))}</span>` : ''; };
   // filtre du duel : difficulté (notée par l'adversaire, sinon par toi) + résultat en duel
+  const lastRec = id => { const r = ((S().dstat || {})[id] || {}).r; return r && r.length ? r[r.length - 1] : null; };
+  const recL = e => { const by = S().live.dby || 'any'; return by === 's' ? e[3] : by === 'd' ? e[2] : e[3] || e[2]; };
   function duelPass(it, dd, dres) {
-    const ds = (S().dstat || {})[it.id];
+    const ds = (S().dstat || {})[it.id], e = lastRec(it.id);
+    if (e) {
+      if ((dres === 'miss' && e[1]) || (dres === 'ok' && !e[1])) return false;
+      const lv = recL(e);
+      return dd === -1 ? !lv : !dd || lv === dd;
+    }
+    if (dd === -1) return false;
     if (dd && dLvl(it.id) !== dd) return false;
     if (dres === 'miss') return Store.duelWeak(it.id).length > 0;
     if (dres === 'ok') return !!ds && Object.values(ds.f || {}).some(r => r.ok > 0) && !Store.duelWeak(it.id).length;
@@ -1433,8 +1456,23 @@
   function duelItems(dd, dres) { return Object.keys(S().dstat || {}).map(id => LIB.items[id]).filter(it => it && duelPass(it, dd, dres)); }
   function duelFilters(act) {
     const l = S().live;
-    return `<h3>Résultat en duel</h3>${seg(act, 'dres', [['miss', 'Ratés'], ['ok', 'Réussis'], ['all', 'Tous']], l.dres || 'miss')}
-      <h3>Difficulté notée</h3>${seg(act, 'dd', [[0, 'Toutes'], ...DIFF.map(([k, t]) => [k, t])], l.dd || 0)}`;
+    return `<h3>Résultat en duel</h3>${seg(act, 'dres', [['miss', 'Faux'], ['ok', 'Justes'], ['all', 'Tous']], l.dres || 'miss')}
+      <h3>Difficulté notée</h3>${seg(act, 'dd', [[0, 'Toutes'], ...DIFF.map(([k, t]) => [k, t]), [-1, 'Non noté']], l.dd || 0)}`;
+  }
+  // tableau Juste / Faux × difficulté (dernière réponse de chaque mot en duel) : une case = une catégorie à réviser
+  function duelMatrix() {
+    const l = S().live, rows = { ok: [0, 0, 0, 0, 0], miss: [0, 0, 0, 0, 0] };
+    for (const id of Object.keys(S().dstat || {})) { const e = lastRec(id); if (!e || !LIB.items[id]) continue; rows[e[1] ? 'ok' : 'miss'][recL(e) || 0]++; }
+    const n = rows.ok.reduce((a, b) => a + b, 0) + rows.miss.reduce((a, b) => a + b, 0);
+    if (!n) return '<p class="muted small">Le tableau Juste / Faux × difficulté se remplit dès ta prochaine partie notée.</p>';
+    const lv = [...DIFF.map(([k, t, c]) => [k, t, c]), [0, 'Non noté', 'none']];
+    const sel = (res, k) => (l.dres || 'miss') === res && (l.dd || 0) === (k || -1);
+    const bar = (res, a) => { const t = a.reduce((x, y) => x + y, 0); return `<div class="mxbar">${lv.map(([k, tt, c]) => (a[k] ? `<b class="${c}" style="flex:${a[k]}" data-tip="${tt} : ${a[k]}"></b>` : '')).join('')}${t ? '' : '<i></i>'}</div>`; };
+    const line = (res, label) => { const a = rows[res], t = a.reduce((x, y) => x + y, 0);
+      return `<tr><th><button class="mxh ${res} ${(l.dres || 'miss') === res && !l.dd ? 'on' : ''}" data-a="duelCell" data-res="${res}" data-l="0">${label}<small>${t}</small></button></th>${lv.map(([k, , c]) => `<td><button class="mxc ${c} ${sel(res, k) ? 'on' : ''}" data-a="duelCell" data-res="${res}" data-l="${k || -1}" ${a[k] ? '' : 'disabled'}>${a[k]}</button></td>`).join('')}<td class="mxg">${bar(res, a)}</td></tr>`; };
+    return `<h3>Juste / Faux × difficulté</h3><p class="muted small">Nombre de mots selon ta dernière réponse en duel. Touche une case pour réviser exactement cette catégorie.</p>
+      ${seg('dErrOpt', 'dby', [['any', 'Ma note, sinon celle du binôme'], ['s', 'Ma note'], ['d', 'Note du binôme']], l.dby || 'any')}
+      <div class="mxwrap"><table class="mx"><tr><th></th>${lv.map(([, t, c]) => `<th class="${c}">${t}</th>`).join('')}<th></th></tr>${line('ok', 'Justes')}${line('miss', 'Faux')}</table></div>`;
   }
   function duelErrView() {
     const l = S().live, items = duelItems(l.dd || 0, l.dres || 'miss');
@@ -1446,7 +1484,7 @@
         <div class="wtags">${wf.length ? wf.map(f => `<span class="mf">${esc(FLAB(f))}</span>`).join('') : '<span class="muted small">plus d\u2019erreur</span>'}</div>
         <small class="muted">${tot[0]} juste${tot[0] > 1 ? 's' : ''} · ${tot[1]} faute${tot[1] > 1 ? 's' : ''} en duel</small></div></div>`; }).join('');
     return `<section class="panel"><h2>${ico('target', 'red')} Mes erreurs en duel</h2><p class="muted small">Seulement ce qui s'est passé en duel : la partie ratée de chaque mot et la difficulté notée par ton binôme. Filtre puis révise exactement ces parties, ou relance un duel dessus.</p>
-      ${duelFilters('duelOpt')}
+      ${duelMatrix()}${duelFilters('dErrOpt')}
       <div class="row wrap"><button class="btn primary" data-a="duelCram" ${items.length ? '' : 'disabled'}>${ico('zap')}Réviser ces ${items.length} mot${items.length > 1 ? 's' : ''}</button><button class="btn" data-a="duelReplay" ${items.length ? '' : 'disabled'}>${ico('live')}Duel sur ces mots</button></div></section>
       <section class="panel left mdet">${rows || '<p class="muted">Aucun mot avec ces filtres.</p>'}</section>`;
   }
@@ -2114,7 +2152,8 @@
     },
     anaSkip: () => { V.fb = { ok: false, reveal: true }; Store.answer(V.q.item.id, false); missF(V.q); FX.sound.bad(); render(); later(anaNext, 1500); },
     duelTab: b => { V.tab = b.dataset.tab; render(); },
-    duelOpt: b => { S().live[b.dataset.k] = parseV(b.dataset.v); Store.save(); FX.sound.tap(); render(); },
+    dErrOpt: b => { S().live[b.dataset.k] = parseV(b.dataset.v); Store.save(); FX.sound.tap(); render(); },
+    duelCell: b => { const l = S().live; l.dres = b.dataset.res; l.dd = +b.dataset.l; Store.save(); FX.sound.tap(); render(); const t = document.querySelector('.mdet'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
     duelCram: () => {
       const l = S().live, items = duelItems(l.dd || 0, l.dres || 'miss');
       const list = Engine.shuffle(Engine.cardsForFields(items, it => (Store.duelWeak(it.id).length ? Store.duelWeak(it.id) : Object.keys((S().dstat[it.id] || {}).f || {}))));
@@ -2189,9 +2228,10 @@
     oralRate: b => {
       if (!V.room) return;
       const l = +b.dataset.l, roles = oralRoles(V.room, V.qi), p = V.room.players[roles.ans] || {}, a = p.ans && p.ans[V.qi];
-      if (a) Cloud.rate(V.code, V.qi, roles.ans, l).catch(e => toast(e.message)); else { V.oralD = V.oralD === l ? null : l; render(); }
+      if (a) Cloud.rate(V.code, V.qi, roles.ans, l).catch(e => toast(e.message));
       FX.sound.tap();
     },
+    selfRate: b => { if (!V.room) return; const qi = b.dataset.qi ? +b.dataset.qi : V.qi; Cloud.rate(V.code, qi, Cloud.uid(), +b.dataset.l, 's').catch(e => toast(e.message)); FX.sound.tap(); },
     oppRate: b => { const o = opp(); if (!V.room || !o) return; Cloud.rate(V.code, +b.dataset.qi, o.id, +b.dataset.l).catch(e => toast(e.message)); FX.sound.tap(); },
     rate: b => { const id = b.dataset.id, l = +b.dataset.l; V.rated = V.rated || {}; V.rated[id] = l; Store.rate(id, l, b.dataset.ok === '' ? null : b.dataset.ok === '1'); FX.sound.tap(); render(); },
     oralJudge: b => {
@@ -2204,8 +2244,6 @@
       const mk = V.marks || {}, anyBad = q.hidden.some(f => mk[f] === false);
       const fr = Object.fromEntries(q.hidden.map(f => [f, ok ? 1 : anyBad ? (mk[f] === false ? 0 : 1) : 0]));
       const pay = { ok, n: Object.values(fr).filter(Boolean).length, pts, ms, oral: true, f: fr };
-      pay.d = b.dataset.d ? +b.dataset.d : V.oralD || (ok ? null : 3);
-      if (!pay.d) delete pay.d;
       Cloud.judge(V.code, V.qi, roles.ans, pay)
         .then(() => (ok ? FX.sound.ok() : FX.sound.bad())).catch(e => { V.judging = null; toast(e.message); });
     },
