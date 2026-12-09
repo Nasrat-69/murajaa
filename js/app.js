@@ -1133,8 +1133,9 @@
       const sig = key + ':' + (a.ok ? 1 : 0) + ':' + (a.d || 0) + ':' + (a.s || 0);
       if (V.recD.has(sig)) continue; V.recD.add(sig);
       if (!seenK) for (const f of q.hidden) Store.duelF(q.item.id, f, caseOk(a, f), q.given);
-      Store.duelRec(q.item.id, key, !!a.ok, a.d, a.s);
-      const lv = a.s || a.d;
+      const dd = a.d || (!a.ok && !a.s ? 3 : 0); // raté = difficile d'office
+      Store.duelRec(q.item.id, key, !!a.ok, dd, a.s);
+      const lv = a.s || dd;
       if (lv && V.recL[key] !== lv) { V.recL[key] = lv; Store.rate(q.item.id, lv, !!a.ok); Store.duelRate(q.item.id, lv); }
     }
   }
@@ -1178,10 +1179,10 @@
         : Object.values(data.players).every(p => p.ans && p.ans[data.qi]);
       if (all && V.revealFor !== data.qi) { V.revealFor = data.qi; FX.sound.flip(); }
       const oa = isOral(st.mode) ? ((data.players[oralRoles(data, data.qi).ans] || {}).ans || {})[data.qi] : null;
-      const rated = !oa || (oa.d && oa.s);
+      const rated = true; // plus de note de difficulté pendant la partie (comme avant)
       if (all && rated && isHost() && (st.adv !== 'manual' || st.mode === 'speed') && !V.paused && V.advFor !== data.qi) {
         V.advFor = data.qi; const qi = data.qi;
-        later(() => { if (V.room && !V.room.paused && V.room.qi === qi) Cloud.advanceFrom(V.code, qi, V.qs.length).catch(console.warn); else V.advFor = null; }, st.mode === 'speed' ? 700 : isOral(st.mode) ? 1500 : 5000);
+        later(() => { if (V.room && !V.room.paused && V.room.qi === qi) Cloud.advanceFrom(V.code, qi, V.qs.length).catch(console.warn); else V.advFor = null; }, st.mode === 'speed' ? 900 : 5000);
       }
     }
     if (data.state === 'lobby') { later(() => pushMyWeak(false), 0); V.qs = null; V.qi = null; V.recorded = false; V.advFor = null; V.revealFor = null; V.paused = null; V.celebrated = false; V.judging = null; V.fauxPick = null; }
@@ -1283,9 +1284,6 @@
       const last = V.qi + 1 >= V.qs.length;
       return `${quit}${head}${pauseBox}${card}
         ${reveal ? `<div class="reveal">${res(m, myA)}${o ? res(o, oA) : ''}
-            ${o && oA ? rateRow(q.item.id, oA.ok, 'oppRate', oA.d || (oA.ok ? null : 3), `Pour ${esc(o.name)}, c’était :`).replace(/data-a="oppRate"/g, `data-a="oppRate" data-qi="${V.qi}"`) : ''}
-            ${rateBig('selfRate', myA.ok, myA.s, `${myA.ok ? 'Juste' : 'Faux'}, et pour toi c’était :`)}
-            ${myA.d ? `<p class="muted small center">${o ? esc(o.name) : 'Ton binôme'} a noté ta réponse : <span class="dtag d${myA.d}">${esc(diffName(myA.d))}</span></p>` : ''}
             ${q.item.ex ? `<div class="ex">${ar(q.item.ex)}</div>` : ''}
             ${manual ? `<button class="btn primary lg wide" data-a="liveNext" ${V.paused ? 'disabled' : ''}>${last ? 'Voir les résultats' : 'Question suivante'} ${ico('arrow')}</button><p class="muted small center">Le premier qui clique fait passer les deux joueurs.</p>`
               : `<p class="muted small center">${V.paused ? 'En pause : prenez le temps d\'en discuter.' : 'Question suivante dans un instant… (Pause pour en discuter)'}</p>`}</div>`
@@ -1334,16 +1332,15 @@
       const pauseBox = V.paused ? `<div class="pausebox">${ico('pause')}<div><b>Partie en pause</b><small>Le chrono est arrêté pour vous deux.</small></div><button class="btn primary" data-a="liveResume">${ico('play')}Reprendre</button></div>` : '';
       const inRound = V.qi + 1 - roles.start, roundN = roles.end - roles.start;
       const head = `${scoreboard(r)}${turn}<div class="livebar"><span class="cnt">Manche ${roles.idx + 1}/${roles.nRounds} · mot ${inRound}/${roundN}</span><span class="role ${asking ? 'ask' : 'ans'}">${role}</span><span class="timer chrono ${V.paused ? 'paused' : ''}">${ico(V.paused ? 'pause' : 'clock')}<b id="lt">${fmtChrono(roundElapsed(r))}</b></span></div>`;
-      const res = a ? `<div class="reveal"><div class="rr ${a.ok ? 'ok' : 'ko'}">${avatar(ansP)}<b>${name(roles.ans)}</b><span>${a.ok ? `juste · ${(a.ms / 1000).toFixed(1)} s` : 'faux'}</span><em>+${a.pts}</em></div>${rateBox(a)}${waitRate(a)}</div>`
+      const res = a ? `<div class="reveal"><div class="rr ${a.ok ? 'ok' : 'ko'}">${avatar(ansP)}<b>${name(roles.ans)}</b><span>${a.ok ? `juste · ${(a.ms / 1000).toFixed(1)} s` : 'faux'}</span><em>+${a.pts}</em></div></div>`
         : asking ? (multi && V.fauxPick === V.qi ? fauxBox() : `<div class="judge top">${judgeBtns(V.paused ? 'disabled' : '')}</div>`)
         : `<div class="waiting">${avatar(r.players[roles.ask] || {})}<span>Vite ! ${name(roles.ask)} valide ta réponse</span><span class="dots"><i></i><i></i><i></i></span></div>`;
       const below = asking && !a && multi && V.fauxPick === V.qi;
       return `${quit}${head}${pauseBox}${asking && !below ? res : ''}<div class="${V.paused ? 'frozen' : ''}">${card}</div>${asking ? (below ? res : '') : res}`;
     }
     if (a) ctl = `<div class="reveal"><div class="rr ${a.ok ? 'ok' : 'ko'}">${avatar(ansP)}<b>${name(roles.ans)}</b><span>${a.ok ? 'juste' : multi && a.f ? q.hidden.filter(f => !a.f[f]).map(FLAB).join(', ') + ' faux' : 'faux'}</span><em>+${a.pts}</em></div>
-        ${rateBox(a)}${st.adv === 'manual' ? '' : waitRate(a)}
         ${(q.hidden.includes('prep') ? it.prepEx : it.ex) ? `<div class="ex">${ar(q.hidden.includes('prep') ? it.prepEx : it.ex)}</div>` : ''}
-        ${st.adv === 'manual' ? `<button class="btn primary lg wide" data-a="liveNext">${last ? 'Voir les résultats' : 'Question suivante'} ${ico('arrow')}</button><p class="muted small center">Le premier qui clique fait passer les deux joueurs.</p>` : a.d && a.s ? '<p class="muted small center">Question suivante dans un instant…</p>' : ''}</div>`;
+        ${st.adv === 'manual' ? `<button class="btn primary lg wide" data-a="liveNext">${last ? 'Voir les résultats' : 'Question suivante'} ${ico('arrow')}</button><p class="muted small center">Le premier qui clique fait passer les deux joueurs.</p>` : '<p class="muted small center">Question suivante dans un instant…</p>'}</div>`;
     else if (asking) ctl = V.shown === V.qi
       ? `${multi ? `<p class="muted small center">Touche sous chaque case pour la marquer <b>Faux</b>. ${nBad ? `${nBad} case${nBad > 1 ? 's' : ''} fausse${nBad > 1 ? 's' : ''}.` : ''}</p>` : '<p class="muted small center">Tout est juste ?</p>'}
         ${multi && V.fauxPick === V.qi ? fauxBox() : `<div class="judge">${judgeBtns()}</div>`}`
@@ -1416,7 +1413,7 @@
         ${r.settings.mode === 'oral' ? '' : `<tr><td>${r.settings.mode === 'speed' ? 'Temps moyen (réponses justes)' : 'Temps moyen'}</td><td>${(sm.t / 1000).toFixed(1)} s</td><td>${so ? (so.t / 1000).toFixed(1) + ' s' : ''}</td></tr>`}
         <tr><td>Questions</td><td class="bits">${bits(m)}</td><td class="bits">${o ? bits(o) : ''}</td></tr></table>
       ${rv ? `<p class="h2h">Bilan contre ${esc(o.name)} : <b class="w">${rv.w} victoire${rv.w > 1 ? 's' : ''}</b> · <b class="d">${rv.d} nul${rv.d > 1 ? 's' : ''}</b> · <b class="l">${rv.l} défaite${rv.l > 1 ? 's' : ''}</b></p>` : ''}
-      ${missDetail(r)}${oppRatePanel(r)}${missedPanel(missed, 'Mes mots ratés')}
+      ${missDetail(r)}${missedPanel(missed, 'Mes mots ratés')}
       <div class="col">${isHost() ? `<button class="btn primary lg" data-a="liveRematch">Revanche</button>` : `<div class="waiting">L'hôte peut lancer une revanche</div>`}
         <button class="btn ghost" data-a="liveQuit">Quitter la salle</button></div></div>`;
   }
